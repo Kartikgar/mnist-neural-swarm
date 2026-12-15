@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=2" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <!-- Full-Viewport Interactive 3D Neural Network Chunk -->
@@ -22,7 +22,7 @@
   <!-- Top-Left Minimal Identity -->
   <header class="hud-brand">
     <h1>MNIST</h1>
-    <p id="model-subtitle">4-Layer MLP · 28×28 → 256×4 → 10 · 98.0% acc</p>
+    <p id="model-subtitle">4-Layer MLP · 1,024 hidden neurons · 98.0% acc</p>
   </header>
 
   <!-- Top-Right Minimal Controls Pill -->
@@ -34,13 +34,13 @@
       <button class="pill active" data-epoch="20">Ep 20</button>
     </div>
     <span class="pill-sep"></span>
-    <button id="btn-bonds" class="pill active" title="Toggle within-layer 3D correlation arches (r > τ)">Bonds</button>
+    <button id="btn-bonds" class="pill active" title="Toggle whole-network co-firing bonds across all layers (r > τ)">Bonds</button>
     <button id="btn-reset-cam" class="pill" title="Reset 3D camera (or double-click scene)">↺</button>
   </nav>
 
   <!-- Subtle Top-Center Interaction Hint -->
   <div id="scene-hint" class="scene-hint">
-    Drag to orbit · Scroll to zoom · Hover any neuron · Click to lock
+    Drag to orbit · Scroll to zoom · Hover any neuron for its cross-layer bonds · Click to lock
   </div>
 
   <!-- Bottom-Left Minimal Input Pad -->
@@ -76,17 +76,17 @@
   <div class="hud-bottom-right">
     <section class="glass-card hud-connectivity" aria-label="Connectivity threshold and largest cluster statistics">
       <div class="conn-head">
-        <span class="conn-label">Largest Cluster · L4</span>
-        <button id="btn-conn-mode" class="conn-mode-chip" title="Toggle between the current digit's 200 validation images and the full 2,000-image class-residual validation set">Digit 8</button>
+        <span class="conn-label">Largest Cluster · All Layers</span>
+        <button id="btn-conn-mode" class="conn-mode-chip" title="Toggle between the full 2,000-image class-residual validation set (All Digits) and the current predicted digit's 200 images">All Digits</button>
       </div>
 
       <div class="conn-main">
-        <span id="cluster-pct" class="conn-pct">71.9%</span>
-        <span id="cluster-count" class="conn-count">184 / 256 neurons</span>
+        <span id="cluster-pct" class="conn-pct">63.4%</span>
+        <span id="cluster-count" class="conn-count">649 / 1,024 neurons</span>
       </div>
 
       <div class="conn-bar-track">
-        <div id="cluster-bar" class="conn-bar-fill" style="width: 71.9%"></div>
+        <div id="cluster-bar" class="conn-bar-fill" style="width: 63.4%"></div>
       </div>
 
       <div class="tau-block">
@@ -104,9 +104,15 @@
 
       <div id="layer-cluster-mini" class="layer-cluster-mini"></div>
 
+      <div class="bond-legend" aria-label="Bond color key">
+        <span><i class="bdot bdot-within"></i>Same layer</span>
+        <span><i class="bdot bdot-adj"></i>Adjacent</span>
+        <span><i class="bdot bdot-skip"></i>Skip-layer</span>
+      </div>
+
       <div class="conn-explain">
-        <p><strong>What is τ?</strong> Neurons link (cyan arches) when their co-firing correlation exceeds <em>r &gt; τ</em>. Raise <strong>τ</strong> to keep only the strongest links.</p>
-        <p><strong>Largest Cluster:</strong> % of neurons wired into one connected group. Switch <strong>Init → Ep 20</strong> above to see training organize them.</p>
+        <p><strong>What is τ?</strong> Any two hidden neurons across <em>L1–L4</em> bond when their co-firing correlation exceeds <em>r &gt; τ</em>. Raise <strong>τ</strong> to keep only the strongest links.</p>
+        <p><strong>Largest Cluster:</strong> % of all 1,024 hidden neurons joined into one connected group. Switch <strong>Init → Ep 20</strong> above to see cross-layer bonds emerge.</p>
       </div>
     </section>
   </div>
@@ -114,6 +120,6 @@
   <!-- Whisper-Clean Hover Tag -->
   <div id="hover-tag" class="hover-tag hidden"></div>
 
-  <script type="module" src="./app.js?v=2"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

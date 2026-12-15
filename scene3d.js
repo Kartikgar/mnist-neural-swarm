@@ -3,12 +3,14 @@
  *
  * Renders the trained 4-layer MNIST MLP as a sculptural 3D floating artifact:
  *   Input (28×28 relief) → L1 (16×16) → L2 (16×16) → L3 (16×16) → L4 (16×16) → Output (0–9)
- * with smooth spring-interpolated 3D voxel extrusions, delicate 3D synaptic threads,
- * traveling light pulses, optional within-layer Swarm correlation arches, and
- * hover/click raycasting to spotlight any neuron's incoming & outgoing 3D cone.
+ * with smooth spring-interpolated 3D voxel extrusions, whole-network co-firing bonds
+ * across ALL 1,024 hidden neurons (within-layer, adjacent-layer, and skip-layer arcs
+ * controlled live by threshold τ), and hover/click raycasting to spotlight any neuron's
+ * cross-layer functional neighborhood.
  */
 
 import * as THREE from "./vendor/three.module.min.js";
+import { getWholeNeuronBonds } from "./engine.js?v=3";
 
 const SLAB_X = [-7.8, -4.1, -1.1, 1.9, 4.9, 8.1]; // Input, L1, L2, L3, L4, Output
 const INPUT_SIZE = 4.7;
@@ -79,26 +81,6 @@ function makeLabelSprite(text, { color = "#94A3B8", fontSize = 36, scale = 0.62,
   return sprite;
 }
 
-/**
- * Soft radial glow sprite texture for traveling synaptic light pulses.
- */
-function makePulseTexture() {
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext("2d");
-  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  g.addColorStop(0, "rgba(255, 252, 240, 1)");
-  g.addColorStop(0.28, "rgba(251, 191, 36, 0.85)");
-  g.addColorStop(0.65, "rgba(249, 115, 22, 0.24)");
-  g.addColorStop(1, "rgba(249, 115, 22, 0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export class NeuralChunk3D {
   constructor(container, callbacks = {}) {
     this.container = container;
@@ -131,8 +113,7 @@ export class NeuralChunk3D {
     // Model & live data state
     this.model = null;
     this.analysis = null;
-    this.corrSlices = [null, null, null, null]; // active-mode Int16Array per hidden layer
-    this.layerGraphs = [null, null, null, null]; // analyzeThresholdGraph output per layer
+    this.wholeGraph = null; // analyzeWholeNetworkGraph output across all 1,024 hidden neurons
     this.showBonds = true;
     this.tau = 0.50;
     this.predDigit = 0;
@@ -167,9 +148,7 @@ export class NeuralChunk3D {
     this.mouseNDC = new THREE.Vector2(-99, -99);
     this.hovered = null;  // { layer: 0..3 | 'out', index }
     this.pinned = null;
-
-    // Active synaptic pathway segments for pulse animation
-    this.activePaths = []; // [{p0, p1, strength, positive}]
+    this.focusedPeers = null; // Set<number> of global neuron IDs bonded to focus
 
     this.tmpDummy = new THREE.Object3D();
     this.tmpColor = new THREE.Color();
@@ -334,26 +313,9 @@ export class NeuralChunk3D {
   }
 
   buildLineSystems() {
-    // 1. Inter-layer 3D synaptic filaments (pre-allocated for 60 FPS zero-GC updates)
-    this.maxSynLines = 1800;
-    const synPos = new Float32Array(this.maxSynLines * 2 * 3);
-    const synCol = new Float32Array(this.maxSynLines * 2 * 3);
-    const synGeo = new THREE.BufferGeometry();
-    synGeo.setAttribute("position", new THREE.BufferAttribute(synPos, 3));
-    synGeo.setAttribute("color", new THREE.BufferAttribute(synCol, 3));
-    synGeo.setDrawRange(0, 0);
-    const synMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.synapseLines = new THREE.LineSegments(synGeo, synMat);
-    this.chunkGroup.add(this.synapseLines);
-
-    // 2. Within-layer 3D Swarm correlation arches (curved Bezier arcs off each slab!)
-    this.maxBondSegs = 2800; // each arch uses 6 segments
+    // Whole-network 3D co-firing bond curves across all 1,024 hidden neurons (L1–L4)
+    // Pre-allocated for 60 FPS zero-GC updates: up to 1,100 curved Bezier arcs × 6 segments
+    this.maxBondSegs = 6600;
     const bondPos = new Float32Array(this.maxBondSegs * 2 * 3);
     const bondCol = new Float32Array(this.maxBondSegs * 2 * 3);
     const bondGeo = new THREE.BufferGeometry();
@@ -363,47 +325,20 @@ export class NeuralChunk3D {
     const bondMat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.66,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.bondLines = new THREE.LineSegments(bondGeo, bondMat);
     this.chunkGroup.add(this.bondLines);
-
-    // 3. Traveling signal light pulses along active synaptic pathways
-    this.pulseCount = 140;
-    const pulsePos = new Float32Array(this.pulseCount * 3);
-    const pulseCol = new Float32Array(this.pulseCount * 3);
-    this.pulsePhases = new Float32Array(this.pulseCount);
-    this.pulseSpeeds = new Float32Array(this.pulseCount);
-    for (let i = 0; i < this.pulseCount; i++) {
-      this.pulsePhases[i] = Math.random();
-      this.pulseSpeeds[i] = 0.24 + Math.random() * 0.28;
-    }
-    const pulseGeo = new THREE.BufferGeometry();
-    pulseGeo.setAttribute("position", new THREE.BufferAttribute(pulsePos, 3));
-    pulseGeo.setAttribute("color", new THREE.BufferAttribute(pulseCol, 3));
-    const pulseMat = new THREE.PointsMaterial({
-      size: 0.22,
-      map: makePulseTexture(),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-    this.pulsePoints = new THREE.Points(pulseGeo, pulseMat);
-    this.chunkGroup.add(this.pulsePoints);
   }
 
   /**
    * Bind a newly loaded model & analysis bundle (maps seriation order onto 16×16 3D grids).
    */
-  setModelBundle(model, analysis, corrSlices) {
+  setModelBundle(model, analysis) {
     this.model = model;
     this.analysis = analysis;
-    this.corrSlices = corrSlices || [null, null, null, null];
 
     const hStep = HIDDEN_SIZE / 16;
     for (let l = 0; l < 4; l++) {
@@ -418,7 +353,7 @@ export class NeuralChunk3D {
         this.hiddenInvOrder[l][gridPos] = neuronIdx;
       }
     }
-    this.rebuildConnections();
+    this.rebuildBonds();
   }
 
   setShowBonds(enabled) {
@@ -426,10 +361,9 @@ export class NeuralChunk3D {
     this.rebuildBonds();
   }
 
-  setConnectivityState(tau, corrSlices, layerGraphs) {
+  setWholeGraph(tau, wholeGraph) {
     this.tau = tau;
-    this.corrSlices = corrSlices;
-    this.layerGraphs = layerGraphs;
+    this.wholeGraph = wholeGraph;
     this.rebuildBonds();
   }
 
@@ -454,343 +388,172 @@ export class NeuralChunk3D {
     }
     this.predDigit = forwardRes.pred;
 
-    this.rebuildConnections();
     if (this.showBonds) this.rebuildBonds();
   }
 
   /**
-   * Rebuild clean 3D inter-layer synaptic light threads (full chunk OR focused neuron spotlight).
-   */
-  rebuildConnections() {
-    if (!this.model) return;
-    const posArr = this.synapseLines.geometry.attributes.position.array;
-    const colArr = this.synapseLines.geometry.attributes.color.array;
-    let lineCount = 0;
-    this.activePaths = [];
-
-    const pushLine = (p0, p1, r, g, b, recordPulse = false, strength = 0.5, pos = true) => {
-      if (lineCount >= this.maxSynLines) return;
-      const o = lineCount * 6;
-      posArr[o] = p0.x + 0.14;
-      posArr[o + 1] = p0.y;
-      posArr[o + 2] = p0.z;
-      posArr[o + 3] = p1.x - 0.06;
-      posArr[o + 4] = p1.y;
-      posArr[o + 5] = p1.z;
-
-      colArr[o] = r;
-      colArr[o + 1] = g;
-      colArr[o + 2] = b;
-      colArr[o + 3] = r * 0.92;
-      colArr[o + 4] = g * 0.92;
-      colArr[o + 5] = b * 0.92;
-      lineCount++;
-      if (recordPulse) {
-        this.activePaths.push({ p0, p1, strength, positive: pos });
-      }
-    };
-
-    const focus = this.hovered || this.pinned;
-
-    if (focus) {
-      // Spotlight mode: show exact strongest incoming & outgoing 3D cone of the hovered/pinned unit!
-      if (focus.layer === "out") {
-        const d = focus.index;
-        const { weight: ow } = this.model.output;
-        const act3 = this.targetHidden[3];
-        const links = [];
-        for (let i = 0; i < 256; i++) {
-          const sig = act3[i] * ow[d * 256 + i];
-          if (Math.abs(sig) > 0.02) links.push([i, sig]);
-        }
-        links.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-        const top = links.slice(0, 72);
-        const maxS = top.length ? Math.abs(top[0][1]) : 1;
-        for (const [i, sig] of top) {
-          const n = clamp(Math.abs(sig) / maxS, 0.18, 1);
-          const p = sig >= 0;
-          pushLine(
-            this.hiddenPos[3][i],
-            this.outputPos[d],
-            p ? 1.05 * n : 0.25 * n,
-            p ? 0.72 * n : 0.78 * n,
-            p ? 0.20 * n : 1.05 * n,
-            true,
-            n,
-            p
-          );
-        }
-      } else {
-        const l = focus.layer;
-        const u = focus.index;
-        const uPos = this.hiddenPos[l][u];
-
-        // Incoming links from previous layer
-        const { weight: wIn, wShape: sIn } = this.model.hidden[l];
-        const inDim = sIn[1];
-        const rowOff = u * inDim;
-        const inLinks = [];
-        for (let k = 0; k < inDim; k++) {
-          const srcVal = l === 0 ? this.targetInput[k] : this.targetHidden[l - 1][k];
-          if (srcVal <= 0.02) continue;
-          const sig = srcVal * wIn[rowOff + k];
-          if (Math.abs(sig) > 0.015) inLinks.push([k, sig]);
-        }
-        inLinks.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-        const topIn = inLinks.slice(0, l === 0 ? 90 : 56);
-        const maxIn = topIn.length ? Math.abs(topIn[0][1]) : 1;
-        for (const [k, sig] of topIn) {
-          const n = clamp(Math.abs(sig) / maxIn, 0.18, 1);
-          const p = sig >= 0;
-          const srcPos = l === 0 ? this.inputPos[k] : this.hiddenPos[l - 1][k];
-          pushLine(
-            srcPos,
-            uPos,
-            p ? 1.0 * n : 0.22 * n,
-            p ? 0.74 * n : 0.76 * n,
-            p ? 0.22 * n : 1.0 * n,
-            true,
-            n,
-            p
-          );
-        }
-
-        // Outgoing links to next layer
-        if (l < 3) {
-          const { weight: wOut } = this.model.hidden[l + 1];
-          const outAct = this.targetHidden[l + 1];
-          const outLinks = [];
-          for (let j = 0; j < 256; j++) {
-            if (outAct[j] <= 0.01) continue;
-            const wv = wOut[j * 256 + u];
-            if (Math.abs(wv) > 0.04) outLinks.push([j, wv * Math.max(0.25, this.targetHidden[l][u])]);
-          }
-          outLinks.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-          const topOut = outLinks.slice(0, 56);
-          const maxO = topOut.length ? Math.abs(topOut[0][1]) : 1;
-          for (const [j, sig] of topOut) {
-            const n = clamp(Math.abs(sig) / maxO, 0.18, 1);
-            const p = sig >= 0;
-            pushLine(
-              uPos,
-              this.hiddenPos[l + 1][j],
-              p ? 1.05 * n : 0.22 * n,
-              p ? 0.80 * n : 0.76 * n,
-              p ? 0.28 * n : 1.05 * n,
-              true,
-              n,
-              p
-            );
-          }
-        } else {
-          // L4 -> Output digits
-          const { weight: ow } = this.model.output;
-          for (let d = 0; d < 10; d++) {
-            const wv = ow[d * 256 + u];
-            const n = clamp(Math.abs(wv) * 2.8, 0.15, 1);
-            const p = wv >= 0;
-            pushLine(
-              uPos,
-              this.outputPos[d],
-              p ? 1.05 * n : 0.25 * n,
-              p ? 0.82 * n : 0.78 * n,
-              p ? 0.30 * n : 1.05 * n,
-              true,
-              n,
-              p
-            );
-          }
-        }
-      }
-    } else {
-      // Full Clean 3D Chunk Signal Flow:
-      // 1. Input bright pixels -> Top active L1 neurons
-      const activePx = [];
-      for (let i = 0; i < 784; i++) {
-        if (this.targetInput[i] > 0.35) activePx.push([i, this.targetInput[i]]);
-      }
-      // Subsample input strokes evenly so connections look graceful and crisp
-      const pxStep = Math.max(1, Math.floor(activePx.length / 26));
-      const pickedPx = activePx.filter((_, idx) => idx % pxStep === 0).slice(0, 26);
-
-      const topL0 = Array.from({ length: 256 }, (_, i) => [i, this.targetHidden[0][i]])
-        .filter((p) => p[1] > 0.05)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 26);
-
-      const w0 = this.model.hidden[0].weight;
-      const inEdges = [];
-      for (const [nIdx, actVal] of topL0) {
-        const row = nIdx * 784;
-        for (const [pxIdx, pxVal] of pickedPx) {
-          const sig = pxVal * w0[row + pxIdx] * Math.min(2.0, actVal);
-          if (sig > 0.04) inEdges.push([pxIdx, nIdx, sig]);
-        }
-      }
-      inEdges.sort((a, b) => b[2] - a[2]);
-      const chosenIn = inEdges.slice(0, 140);
-      const maxIn = chosenIn.length ? chosenIn[0][2] : 1;
-      for (const [pxIdx, nIdx, sig] of chosenIn) {
-        const n = clamp(sig / maxIn, 0.14, 1);
-        pushLine(
-          this.inputPos[pxIdx],
-          this.hiddenPos[0][nIdx],
-          0.45 + 0.50 * n,
-          0.55 + 0.35 * n,
-          0.70 + 0.20 * n,
-          n > 0.35,
-          n,
-          true
-        );
-      }
-
-      // 2. Hidden l -> Hidden l+1 strongest weighted active pathways
-      for (let l = 0; l < 3; l++) {
-        const srcAct = this.targetHidden[l];
-        const dstAct = this.targetHidden[l + 1];
-        const w = this.model.hidden[l + 1].weight;
-
-        const topSrc = Array.from({ length: 256 }, (_, i) => [i, srcAct[i]])
-          .filter((p) => p[1] > 0.05)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 32);
-        const topDst = Array.from({ length: 256 }, (_, i) => [i, dstAct[i]])
-          .filter((p) => p[1] > 0.05)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 32);
-
-        const links = [];
-        for (const [sIdx, sVal] of topSrc) {
-          for (const [dIdx] of topDst) {
-            const sig = sVal * w[dIdx * 256 + sIdx];
-            if (Math.abs(sig) > 0.05) links.push([sIdx, dIdx, sig]);
-          }
-        }
-        links.sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
-        const chosen = links.slice(0, 170);
-        const maxS = chosen.length ? Math.abs(chosen[0][2]) : 1;
-
-        for (const [sIdx, dIdx, sig] of chosen) {
-          const n = clamp(Math.abs(sig) / maxS, 0.12, 1);
-          const pos = sig >= 0;
-          pushLine(
-            this.hiddenPos[l][sIdx],
-            this.hiddenPos[l + 1][dIdx],
-            pos ? 0.92 * n : 0.14 * n,
-            pos ? 0.56 * n : 0.52 * n,
-            pos ? 0.16 * n : 0.85 * n,
-            pos && n > 0.38,
-            n,
-            pos
-          );
-        }
-      }
-
-      // 3. L4 -> Output digits (focus strongly on winning & runner-up logits)
-      const act3 = this.targetHidden[3];
-      const ow = this.model.output.weight;
-      const outLinks = [];
-      for (let d = 0; d < 10; d++) {
-        const pBoost = 0.25 + this.targetOutput[d] * 1.4;
-        const row = d * 256;
-        for (let i = 0; i < 256; i++) {
-          if (act3[i] <= 0.05) continue;
-          const sig = act3[i] * ow[row + i];
-          if (sig > 0.08) outLinks.push([i, d, sig * pBoost, d === this.predDigit]);
-        }
-      }
-      outLinks.sort((a, b) => b[2] - a[2]);
-      const chosenOut = outLinks.slice(0, 110);
-      const maxO = chosenOut.length ? chosenOut[0][2] : 1;
-      for (const [i, d, score, isPred] of chosenOut) {
-        const n = clamp(score / maxO, 0.15, 1);
-        pushLine(
-          this.hiddenPos[3][i],
-          this.outputPos[d],
-          isPred ? 1.05 * n : 0.30 * n,
-          isPred ? 0.80 * n : 0.42 * n,
-          isPred ? 0.24 * n : 0.62 * n,
-          isPred && n > 0.3,
-          n,
-          true
-        );
-      }
-    }
-
-    this.synapseLines.geometry.setDrawRange(0, lineCount * 2);
-    this.synapseLines.geometry.attributes.position.needsUpdate = true;
-    this.synapseLines.geometry.attributes.color.needsUpdate = true;
-  }
-
-  /**
-   * Within-layer 3D Swarm Correlation Arches controlled live by threshold τ.
-   * Highlights Giant Component bonds in crisp cyan and secondary islands in soft violet.
+   * Whole-network 3D co-firing bonds across ALL 1,024 hidden neurons (L1–L4),
+   * controlled live by threshold τ (no feedforward weight signals).
+   *   - Within-layer  (lu == lv):     crisp cyan-teal arches on each slab
+   *   - Adjacent      (|lu - lv|=1):  luminous sky-blue curves between neighboring slabs
+   *   - Skip-layer    (|lu - lv|>=2): sculptural violet-indigo vaulted arcs across layers
+   *   - Hover/Click any hidden neuron: spotlights all of its co-firing bonds across L1–L4!
    */
   rebuildBonds() {
     const posArr = this.bondLines.geometry.attributes.position.array;
     const colArr = this.bondLines.geometry.attributes.color.array;
-    if (!this.showBonds || !this.analysis) {
+    this.focusedPeers = null;
+
+    if (!this.showBonds || !this.analysis || !this.wholeGraph) {
       this.bondLines.geometry.setDrawRange(0, 0);
       return;
     }
 
     let segCount = 0;
     const STEPS = 6;
+    const inGiantAll = this.wholeGraph.inGiantAll;
+    const tau = this.tau;
 
-    for (let l = 0; l < 4; l++) {
-      const g = this.layerGraphs[l];
-      if (!g || !g.edges || g.edges.length === 0) continue;
-
-      // Prioritize strongest edges whose endpoints are active, capped cleanly per slab so 3D stays airy
-      const act = this.targetHidden[l];
-      const ranked = [];
-      for (let i = 0; i < g.edges.length; i++) {
-        const e = g.edges[i];
-        const fireBoost = (act[e[0]] > 0.05 ? 1 : 0) + (act[e[1]] > 0.05 ? 1 : 0);
-        ranked.push([e[0], e[1], e[2], fireBoost]);
+    const pushBondArc = (uGlobal, vGlobal, rVal, bright, spotlight = false) => {
+      if (segCount + STEPS >= this.maxBondSegs) return;
+      let a = uGlobal;
+      let b = vGlobal;
+      if ((a >> 8) > (b >> 8)) {
+        a = vGlobal;
+        b = uGlobal;
       }
-      ranked.sort((a, b) => b[3] - a[3] || b[2] - a[2]);
-      const chosen = ranked.slice(0, 72);
-      const compRank = g.compRank;
+      const lu = a >> 8;
+      const ui = a & 255;
+      const lv = b >> 8;
+      const vi = b & 255;
+      const diff = lv - lu;
 
-      for (const [u, v, rVal, fireBoost] of chosen) {
-        if (segCount + STEPS >= this.maxBondSegs) break;
-        const p0 = this.hiddenPos[l][u];
-        const p2 = this.hiddenPos[l][v];
+      const p0 = this.hiddenPos[lu][ui];
+      const p2 = this.hiddenPos[lv][vi];
+      if (!p0 || !p2) return;
+
+      let sx, sy, sz, ex, ey, ez, cx, cy, cz;
+      if (diff === 0) {
+        // Within-layer arch lifting off front face of slab
+        sx = p0.x + 0.14; sy = p0.y; sz = p0.z;
+        ex = p2.x + 0.14; ey = p2.y; ez = p2.z;
         const dist = p0.distanceTo(p2);
-        const lift = 0.18 + Math.min(0.56, dist * 0.22);
-        const mx = p0.x + lift;
-        const my = (p0.y + p2.y) * 0.5;
-        const mz = (p0.z + p2.z) * 0.5;
+        cx = p0.x + 0.22 + Math.min(0.56, dist * 0.22);
+        cy = (sy + ey) * 0.5;
+        cz = (sz + ez) * 0.5;
+      } else if (diff === 1) {
+        // Adjacent-layer smooth curved bridge with gentle radial separation
+        sx = p0.x + 0.16; sy = p0.y; sz = p0.z;
+        ex = p2.x - 0.06; ey = p2.y; ez = p2.z;
+        const my = (sy + ey) * 0.5;
+        const mz = (sz + ez) * 0.5;
+        const rad = Math.hypot(my, mz);
+        const bow = 0.24;
+        cx = (sx + ex) * 0.5;
+        cy = my + (rad > 0.12 ? (my / rad) * bow : bow);
+        cz = mz + (rad > 0.12 ? (mz / rad) * bow : 0);
+      } else {
+        // Skip-layer (L1↔L3, L2↔L4, L1↔L4) sculptural vaulted arc around intermediate slabs
+        sx = p0.x + 0.16; sy = p0.y; sz = p0.z;
+        ex = p2.x - 0.06; ey = p2.y; ez = p2.z;
+        const my = (sy + ey) * 0.5;
+        const mz = (sz + ez) * 0.5;
+        const rad = Math.hypot(my, mz);
+        const vault = diff === 2 ? 1.05 : 1.55;
+        cx = (sx + ex) * 0.5;
+        cy = my + (rad > 0.12 ? (my / rad) * vault : vault);
+        cz = mz + (rad > 0.12 ? (mz / rad) * vault : 0);
+      }
 
-        const inGiant = compRank[u] === 0 && compRank[v] === 0;
-        const s = clamp((rVal - this.tau) / Math.max(0.15, 0.96 - this.tau), 0.25, 1);
-        const bright = fireBoost === 2 ? 1.0 : fireBoost === 1 ? 0.65 : 0.35;
+      const inGiant = inGiantAll[uGlobal] === 1 && inGiantAll[vGlobal] === 1;
+      const s = clamp((rVal - tau) / Math.max(0.14, 0.96 - tau), 0.24, 1.0);
 
-        const cr = (inGiant ? 0.16 + 0.18 * s : 0.62) * bright;
-        const cg = (inGiant ? 0.68 + 0.26 * s : 0.44) * bright;
-        const cb = (inGiant ? 0.96 : 0.98) * bright;
+      let cr, cg, cb;
+      if (diff === 0) {
+        // Cyan-teal: within-layer co-firing bond
+        cr = (inGiant || spotlight ? 0.12 + 0.16 * s : 0.34) * bright;
+        cg = (inGiant || spotlight ? 0.78 + 0.20 * s : 0.52) * bright;
+        cb = (inGiant || spotlight ? 0.96 : 0.76) * bright;
+      } else if (diff === 1) {
+        // Luminous sky-blue / aqua: adjacent-layer co-firing bond
+        cr = (inGiant || spotlight ? 0.22 + 0.28 * s : 0.38) * bright;
+        cg = (inGiant || spotlight ? 0.62 + 0.30 * s : 0.46) * bright;
+        cb = (inGiant || spotlight ? 1.00 : 0.78) * bright;
+      } else {
+        // Electric violet-indigo: long-range skip-layer co-firing bond
+        cr = (inGiant || spotlight ? 0.54 + 0.24 * s : 0.44) * bright;
+        cg = (inGiant || spotlight ? 0.34 + 0.24 * s : 0.34) * bright;
+        cb = (inGiant || spotlight ? 1.00 : 0.80) * bright;
+      }
 
-        let prevX = p0.x + 0.12, prevY = p0.y, prevZ = p0.z;
-        for (let k = 1; k <= STEPS; k++) {
-          const t = k / STEPS;
-          const it = 1 - t;
-          const nx = it * it * (p0.x + 0.12) + 2 * it * t * mx + t * t * (p2.x + 0.12);
-          const ny = it * it * p0.y + 2 * it * t * my + t * t * p2.y;
-          const nz = it * it * p0.z + 2 * it * t * mz + t * t * p2.z;
+      let prevX = sx, prevY = sy, prevZ = sz;
+      for (let k = 1; k <= STEPS; k++) {
+        const t = k / STEPS;
+        const it = 1 - t;
+        const nx = it * it * sx + 2 * it * t * cx + t * t * ex;
+        const ny = it * it * sy + 2 * it * t * cy + t * t * ey;
+        const nz = it * it * sz + 2 * it * t * cz + t * t * ez;
 
-          const o = segCount * 6;
-          posArr[o] = prevX;
-          posArr[o + 1] = prevY;
-          posArr[o + 2] = prevZ;
-          posArr[o + 3] = nx;
-          posArr[o + 4] = ny;
-          posArr[o + 5] = nz;
+        const o = segCount * 6;
+        posArr[o] = prevX;
+        posArr[o + 1] = prevY;
+        posArr[o + 2] = prevZ;
+        posArr[o + 3] = nx;
+        posArr[o + 4] = ny;
+        posArr[o + 5] = nz;
 
-          colArr[o] = cr; colArr[o + 1] = cg; colArr[o + 2] = cb;
-          colArr[o + 3] = cr; colArr[o + 4] = cg; colArr[o + 5] = cb;
-          segCount++;
-          prevX = nx; prevY = ny; prevZ = nz;
+        colArr[o] = cr; colArr[o + 1] = cg; colArr[o + 2] = cb;
+        colArr[o + 3] = cr; colArr[o + 4] = cg; colArr[o + 5] = cb;
+        segCount++;
+        prevX = nx; prevY = ny; prevZ = nz;
+      }
+    };
+
+    const focus = this.hovered || this.pinned;
+    if (focus && focus.layer !== "out") {
+      // Spotlight mode: show ALL co-firing bonds (r > tau) of this single neuron across L1..L4
+      const uGlobal = (focus.layer << 8) + focus.index;
+      const bonds = getWholeNeuronBonds(this.wholeGraph, uGlobal, 180);
+      const peers = new Set([uGlobal]);
+      for (const [u, v, rVal] of bonds) {
+        peers.add(v);
+        const lv = v >> 8;
+        const vi = v & 255;
+        const vAct = this.targetHidden[lv][vi] > 0.05 ? 1.0 : 0.68;
+        pushBondArc(u, v, rVal, vAct, true);
+      }
+      this.focusedPeers = peers;
+    } else {
+      // Full whole-network view: balanced mix across all 10 layer-pair buckets!
+      // Bucket indices: within=[0,4,7,9], adjacent=[1,5,8], skip=[2,6,3]
+      const buckets = this.wholeGraph.bucketEdges;
+      const RENDER_PLAN = [
+        // Within-layer (L1, L2, L3, L4)
+        [0, 44], [4, 44], [7, 44], [9, 52],
+        // Adjacent-layer (L1↔L2, L2↔L3, L3↔L4)
+        [1, 135], [5, 145], [8, 150],
+        // Skip-layer (L1↔L3, L2↔L4, L1↔L4)
+        [2, 65], [6, 70], [3, 48],
+      ];
+
+      for (const [bIdx, maxDraw] of RENDER_PLAN) {
+        const edges = buckets[bIdx];
+        if (!edges || edges.length === 0) continue;
+
+        const ranked = new Array(edges.length);
+        for (let k = 0; k < edges.length; k++) {
+          const e = edges[k];
+          const u = e[0], v = e[1], rVal = e[2];
+          const fU = this.targetHidden[u >> 8][u & 255] > 0.05 ? 1 : 0;
+          const fV = this.targetHidden[v >> 8][v & 255] > 0.05 ? 1 : 0;
+          ranked[k] = [u, v, rVal, fU + fV];
+        }
+        ranked.sort((a, b) => b[3] - a[3] || b[2] - a[2]);
+        const nTake = Math.min(maxDraw, ranked.length);
+        for (let k = 0; k < nTake; k++) {
+          const [u, v, rVal, fireBoost] = ranked[k];
+          const bright = fireBoost === 2 ? 0.96 : fireBoost === 1 ? 0.56 : 0.28;
+          pushBondArc(u, v, rVal, bright, false);
         }
       }
     }
@@ -803,7 +566,7 @@ export class NeuralChunk3D {
   resetCamera() {
     this.targetOrbit = { ...this.defaultOrbit };
     this.pinned = null;
-    this.rebuildConnections();
+    this.rebuildBonds();
     this.onSelectNeuron(null);
   }
 
@@ -868,7 +631,7 @@ export class NeuralChunk3D {
         } else {
           this.pinned = null;
         }
-        this.rebuildConnections();
+        this.rebuildBonds();
         this.onSelectNeuron(this.pinned);
       }
     });
@@ -886,7 +649,7 @@ export class NeuralChunk3D {
       if (this.hovered) {
         this.hovered = null;
         this.onHoverNeuron(null, 0, 0);
-        this.rebuildConnections();
+        this.rebuildBonds();
       }
     });
 
@@ -918,7 +681,7 @@ export class NeuralChunk3D {
     this.hovered = next;
     this.renderer.domElement.style.cursor = next ? "pointer" : "grab";
     if (changed) {
-      this.rebuildConnections();
+      this.rebuildBonds();
       this.onHoverNeuron(next, clientX, clientY);
     } else if (next) {
       this.onHoverNeuron(next, clientX, clientY);
@@ -965,7 +728,6 @@ export class NeuralChunk3D {
       // Smooth voxel activation & extrusion interpolation
       const vEase = 1 - Math.exp(-14 * dt);
       this.updateVoxels(vEase);
-      this.updatePulses(dt);
 
       this.renderer.render(this.scene, this.camera);
     };
@@ -974,6 +736,7 @@ export class NeuralChunk3D {
 
   updateVoxels(vEase) {
     const focus = this.hovered || this.pinned;
+    const peers = this.focusedPeers;
 
     // 1. Input 28×28 3D pixel relief
     for (let i = 0; i < 784; i++) {
@@ -1007,12 +770,14 @@ export class NeuralChunk3D {
         const val = this.dispHidden[l][nIdx];
         const norm = clamp(val * invNorm, 0, 1);
 
+        const gId = (l << 8) + nIdx;
         const isFocused = focus && focus.layer === l && focus.index === nIdx;
-        const depth = 0.07 + norm * 0.44 + (isFocused ? 0.18 : 0);
+        const isPeer = peers !== null && peers.has(gId);
+        const depth = 0.07 + norm * 0.44 + (isFocused ? 0.20 : isPeer ? 0.06 : 0);
         const p = this.hiddenPos[l][nIdx];
 
         this.tmpDummy.position.set(p.x + depth * 0.5, p.y, p.z);
-        this.tmpDummy.scale.set(depth, isFocused ? 1.18 : 1, isFocused ? 1.18 : 1);
+        this.tmpDummy.scale.set(depth, isFocused ? 1.22 : 1, isFocused ? 1.22 : 1);
         this.tmpDummy.updateMatrix();
         mesh.setMatrixAt(gridPos, this.tmpDummy.matrix);
 
@@ -1020,8 +785,15 @@ export class NeuralChunk3D {
           this.tmpColor.setRGB(1.65, 1.58, 1.42);
         } else {
           const [r, g, b] = activationColorRGB(norm, false);
-          const dim = focus && focus.layer === l ? 0.52 : 1.0;
-          this.tmpColor.setRGB(r * dim, g * dim, b * dim);
+          if (peers !== null) {
+            if (isPeer) {
+              this.tmpColor.setRGB(r * 0.95 + 0.14, g * 1.05 + 0.24, b * 1.10 + 0.34);
+            } else {
+              this.tmpColor.setRGB(r * 0.36, g * 0.36, b * 0.36);
+            }
+          } else {
+            this.tmpColor.setRGB(r, g, b);
+          }
         }
         mesh.setColorAt(gridPos, this.tmpColor);
       }
@@ -1048,40 +820,5 @@ export class NeuralChunk3D {
     }
     this.outputMesh.instanceMatrix.needsUpdate = true;
     this.outputMesh.instanceColor.needsUpdate = true;
-  }
-
-  updatePulses(dt) {
-    const posArr = this.pulsePoints.geometry.attributes.position.array;
-    const colArr = this.pulsePoints.geometry.attributes.color.array;
-    const nPaths = this.activePaths.length;
-
-    if (nPaths === 0) {
-      this.pulsePoints.geometry.setDrawRange(0, 0);
-      return;
-    }
-    const drawN = Math.min(this.pulseCount, nPaths * 2);
-    for (let i = 0; i < drawN; i++) {
-      this.pulsePhases[i] = (this.pulsePhases[i] + dt * this.pulseSpeeds[i]) % 1.0;
-      const t = this.pulsePhases[i];
-      const path = this.activePaths[i % nPaths];
-      const o = i * 3;
-      posArr[o] = lerp(path.p0.x + 0.14, path.p1.x - 0.04, t);
-      posArr[o + 1] = lerp(path.p0.y, path.p1.y, t);
-      posArr[o + 2] = lerp(path.p0.z, path.p1.z, t);
-
-      const fade = Math.sin(t * Math.PI); // smooth fade-in / fade-out at slab endpoints
-      if (path.positive) {
-        colArr[o] = 1.15 * fade;
-        colArr[o + 1] = 0.85 * fade;
-        colArr[o + 2] = 0.35 * fade;
-      } else {
-        colArr[o] = 0.35 * fade;
-        colArr[o + 1] = 0.85 * fade;
-        colArr[o + 2] = 1.15 * fade;
-      }
-    }
-    this.pulsePoints.geometry.setDrawRange(0, drawN);
-    this.pulsePoints.geometry.attributes.position.needsUpdate = true;
-    this.pulsePoints.geometry.attributes.color.needsUpdate = true;
   }
 }

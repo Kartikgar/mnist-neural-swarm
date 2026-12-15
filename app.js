@@ -1,18 +1,17 @@
 /**
  * MNIST · Clean 3D Neural Network Controller
- * Connects the corner draw/MNIST pad, live τ connectivity bar & cluster stat card,
- * and the full-viewport Three.js 3D neural network chunk.
+ * Connects the corner draw/MNIST pad, whole-network (N = 1,024) live τ connectivity
+ * bar & cluster stat card, and the full-viewport Three.js 3D neural network chunk.
  */
 
 import {
   ObservatoryStore,
   forwardMLP,
-  getCorrSlot,
-  analyzeThresholdGraph,
+  analyzeWholeNetworkGraph,
   centerMNISTImage,
   parseUploadedImageToMNIST,
-} from "./engine.js?v=2";
-import { NeuralChunk3D } from "./scene3d.js?v=2";
+} from "./engine.js?v=3";
+import { NeuralChunk3D } from "./scene3d.js?v=3";
 
 const MODEL_ID = "d4_w256_s1";
 const store = new ObservatoryStore("./data");
@@ -20,19 +19,21 @@ const store = new ObservatoryStore("./data");
 const state = {
   epoch: 20,
   bundle: null,
-  corrBuffers: [null, null, null, null], // raw ArrayBuffers for L1..L4
-  layerGraphs: [null, null, null, null], // analyzeThresholdGraph results
+  wholeMeta: null,
+  wholeGraph: null,
+  activeCorrKey: null,
   pixels255: new Uint8Array(784),
   forwardRes: null,
   groundTruth: null,
   sourceLabel: "",
   showBonds: true,
   tau: 0.50,
-  connMode: "digit", // "digit" (per predicted digit) | "residual" (global class-residual)
+  connMode: "residual", // "residual" (All Digits 2k val set, matches paper Table 1) | "digit" (per predicted digit)
   isDrawing: false,
   lastPt: null,
   digitCursor: new Int32Array(10),
   epochLoadSeq: 0,
+  corrLoadSeq: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -68,8 +69,13 @@ let chunk3D;
 
 async function init() {
   try {
-    els.loaderText.textContent = "Loading MNIST weights & samples…";
-    await store.init();
+    els.loaderText.textContent = "Loading MNIST network & whole-layer bonds…";
+    await Promise.all([
+      store.init(),
+      store.loadWholeMeta(MODEL_ID).then((m) => {
+        state.wholeMeta = m;
+      }),
+    ]);
 
     chunk3D = new NeuralChunk3D(els.viewport, {
       onHoverNeuron: handleHover3D,
@@ -81,7 +87,7 @@ async function init() {
 
     await loadEpoch(20);
 
-    // Load a crisp real MNIST Digit 8 immediately so the 3D chunk and L4 cluster stat (71.9%) light up on arrival
+    // Load a crisp real MNIST Digit 8 immediately so the 3D chunk lights up on arrival
     loadDigitSample(8, 2);
 
     els.loader.classList.add("done");
@@ -110,27 +116,10 @@ async function loadEpoch(epoch) {
       : info.val_accuracy != null
       ? `${(info.val_accuracy * 100).toFixed(1)}% val acc`
       : `Epoch ${epoch}`;
-  els.modelSubtitle.textContent = `4-Layer MLP · 28×28 → 256×4 → 10 · ${epoch === 0 ? "Untrained Init" : `Ep ${epoch}`} (${acc})`;
+  els.modelSubtitle.textContent = `4-Layer MLP · 1,024 hidden neurons · ${epoch === 0 ? "Untrained Init" : `Ep ${epoch}`} (${acc})`;
 
-  // Load L4 (primary last hidden layer) immediately so stats are instant, then fill L1..L3 in background
-  const layers = bundle.analysis.layers;
-  const l4Buf = await store.loadLayerCorr(layers[3].corr_file);
-  if (seq !== state.epochLoadSeq) return;
-  state.corrBuffers = [null, null, null, l4Buf];
-
-  chunk3D.setModelBundle(bundle.model, bundle.analysis, [null, null, null, null]);
+  chunk3D.setModelBundle(bundle.model, bundle.analysis);
   runForward();
-
-  // Fetch L1..L3 correlation matrices asynchronously for full 4-layer cluster stats & 3D bonds
-  Promise.all([
-    store.loadLayerCorr(layers[0].corr_file),
-    store.loadLayerCorr(layers[1].corr_file),
-    store.loadLayerCorr(layers[2].corr_file),
-  ]).then(([b0, b1, b2]) => {
-    if (seq !== state.epochLoadSeq) return;
-    state.corrBuffers = [b0, b1, b2, l4Buf];
-    recomputeConnectivity();
-  });
 }
 
 function runForward() {
@@ -140,57 +129,83 @@ function runForward() {
   recomputeConnectivity();
 }
 
-function recomputeConnectivity() {
-  if (!state.bundle || !state.forwardRes) return;
-  const layers = state.bundle.analysis.layers;
-  const pred = state.forwardRes.pred;
-  const isDigit = state.connMode === "digit";
-  const slot = isDigit ? 2 + pred : 0; // slot 2..11 = per-digit, slot 0 = class-residual
+function getActiveSlotInfo() {
+  if (!state.wholeMeta) return null;
+  const epEntry = state.wholeMeta.epochs[String(state.epoch)];
+  if (!epEntry) return null;
+  const pred = state.forwardRes ? state.forwardRes.pred : 8;
+  const slotKey = state.connMode === "digit" ? `d${pred}` : "residual";
+  const slotInfo = epEntry.slots[slotKey];
+  if (!slotInfo) return null;
+  return { slotKey, file: slotInfo.file };
+}
 
-  const slices = [null, null, null, null];
-  const graphs = [null, null, null, null];
-
-  for (let l = 0; l < 4; l++) {
-    const buf = state.corrBuffers[l];
-    if (!buf) continue;
-    const lay = layers[l];
-    const slice = getCorrSlot(buf, slot, lay.corr_pairs);
-    const activeMask = isDigit ? lay.active_digits[pred] : lay.active_residual;
-    // Exact strict threshold graph r > tau matching audited study metrics
-    const g = analyzeThresholdGraph(slice, lay.width, activeMask, state.tau, null, 280);
-    slices[l] = slice;
-    graphs[l] = g;
-  }
-
-  state.layerGraphs = graphs;
-  chunk3D.setConnectivityState(state.tau, slices, graphs);
+function applyWholeCorrBuffer(u8Upper) {
+  const quantScale = state.wholeMeta ? state.wholeMeta.quant_scale : 200;
+  const g = analyzeWholeNetworkGraph(u8Upper, state.tau, quantScale, 1024);
+  state.wholeGraph = g;
+  chunk3D.setWholeGraph(state.tau, g);
   updateConnectivityUI();
 }
 
-function updateConnectivityUI() {
-  const pred = state.forwardRes ? state.forwardRes.pred : 0;
+function recomputeConnectivity() {
+  if (!state.bundle || !state.forwardRes || !state.wholeMeta) return;
+  const info = getActiveSlotInfo();
+  if (!info) return;
+
+  const pred = state.forwardRes.pred;
   els.btnConnMode.textContent = state.connMode === "digit" ? `Digit ${pred}` : "All Digits";
 
-  const g4 = state.layerGraphs[3];
-  if (g4) {
-    const pct = g4.fMaxWidth * 100;
-    els.clusterPct.textContent = `${pct.toFixed(1)}%`;
-    els.clusterCount.textContent = `${g4.giantSize} / 256 neurons`;
-    els.clusterBar.style.width = `${Math.min(100, pct).toFixed(1)}%`;
+  if (store.wholeCorrCache.has(info.file)) {
+    state.activeCorrKey = info.file;
+    applyWholeCorrBuffer(store.wholeCorrCache.get(info.file));
+    return;
+  }
+
+  // Lazy-fetch the 512 KB whole-network binary file for this (epoch, slot)
+  const seq = ++state.corrLoadSeq;
+  els.clusterCount.textContent = "loading bonds…";
+  store
+    .loadWholeCorr(info.file)
+    .then((u8) => {
+      if (seq !== state.corrLoadSeq) return;
+      const latest = getActiveSlotInfo();
+      if (!latest || latest.file !== info.file) return;
+      state.activeCorrKey = info.file;
+      applyWholeCorrBuffer(u8);
+    })
+    .catch((err) => {
+      console.error(err);
+      els.clusterCount.textContent = "load error";
+    });
+}
+
+function updateConnectivityUI() {
+  const pred = state.forwardRes ? state.forwardRes.pred : 8;
+  els.btnConnMode.textContent = state.connMode === "digit" ? `Digit ${pred}` : "All Digits";
+
+  const g = state.wholeGraph;
+  if (g) {
+    const allPct = g.allFrac * 100;
+    const adjPct = g.adjFrac * 100;
+    const witPct = g.withinFrac * 100;
+    els.clusterPct.textContent = `${allPct.toFixed(1)}%`;
+    els.clusterCount.textContent = `${g.allGiantSize} / 1,024 neurons`;
+    els.clusterBar.style.width = `${Math.min(100, allPct).toFixed(1)}%`;
+
+    els.layerClusterMini.innerHTML =
+      `<div class="lcm-cell"><span class="lcm-l">Within</span><span class="lcm-v">${witPct.toFixed(1)}%</span></div>` +
+      `<div class="lcm-cell"><span class="lcm-l">Adjacent</span><span class="lcm-v">${adjPct.toFixed(1)}%</span></div>` +
+      `<div class="lcm-cell primary"><span class="lcm-l">All Pairs</span><span class="lcm-v">${allPct.toFixed(1)}%</span></div>`;
   } else {
     els.clusterPct.textContent = "—";
     els.clusterCount.textContent = "loading…";
     els.clusterBar.style.width = "0%";
+    els.layerClusterMini.innerHTML =
+      `<div class="lcm-cell"><span class="lcm-l">Within</span><span class="lcm-v">…</span></div>` +
+      `<div class="lcm-cell"><span class="lcm-l">Adjacent</span><span class="lcm-v">…</span></div>` +
+      `<div class="lcm-cell primary"><span class="lcm-l">All Pairs</span><span class="lcm-v">…</span></div>`;
   }
-
-  // Mini 4-layer cluster percentage row (L1 .. L4)
-  let html = "";
-  for (let l = 0; l < 4; l++) {
-    const g = state.layerGraphs[l];
-    const val = g ? `${Math.round(g.fMaxWidth * 100)}%` : "…";
-    html += `<div class="lcm-cell${l === 3 ? " primary" : ""}"><span class="lcm-l">L${l + 1}</span><span class="lcm-v">${val}</span></div>`;
-  }
-  els.layerClusterMini.innerHTML = html;
 }
 
 function renderPixelsToPad(pixels255) {
@@ -296,10 +311,12 @@ function handleHover3D(hit, cx, cy) {
     els.hoverTag.innerHTML = `<strong>Digit ${hit.index}</strong><span class="ht-sub">${p.toFixed(1)}% · logit ${logit.toFixed(2)}</span>`;
   } else {
     const act = state.forwardRes.activations[hit.layer][hit.index];
-    const pref = state.bundle.analysis.layers[hit.layer].preferred_digit[hit.index];
-    const g = state.layerGraphs[hit.layer];
-    const inGC = g && g.compRank[hit.index] === 0;
-    els.hoverTag.innerHTML = `<strong>L${hit.layer + 1} · #${hit.index}</strong><span class="ht-sub">act ${act.toFixed(2)}${pref >= 0 ? ` · prefers ${pref}` : ""}${inGC ? " · Giant" : ""}</span>`;
+    const g = state.wholeGraph;
+    const gId = (hit.layer << 8) + hit.index;
+    const degAll = g ? g.degAll[gId] : 0;
+    const degCross = g ? g.degCross[gId] : 0;
+    const inGC = g && g.inGiantAll[gId] === 1;
+    els.hoverTag.innerHTML = `<strong>L${hit.layer + 1} · #${hit.index}</strong><span class="ht-sub">act ${act.toFixed(2)} · ${degAll} bonds (${degCross} cross-layer)${inGC ? " · Giant" : ""}</span>`;
   }
 
   els.hoverTag.classList.remove("hidden");

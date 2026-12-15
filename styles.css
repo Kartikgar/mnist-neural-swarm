@@ -468,7 +468,7 @@ html, body {
 }
 .layer-cluster-mini {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 .lcm-cell {
@@ -498,6 +498,30 @@ html, body {
 .lcm-cell.primary .lcm-v {
   color: #fde047;
 }
+.bond-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--muted);
+  padding: 2px 2px 0;
+}
+.bond-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.bdot-within { background: #22d3ee; box-shadow: 0 0 6px rgba(34, 211, 238, 0.7); }
+.bdot-adj { background: #60a5fa; box-shadow: 0 0 6px rgba(96, 165, 250, 0.7); }
+.bdot-skip { background: #a78bfa; box-shadow: 0 0 6px rgba(167, 139, 250, 0.7); }
 .conn-explain {
   display: flex;
   flex-direction: column;

@@ -694,6 +694,211 @@ export function parseUploadedImageToMNIST(imgEl, autoCenter = true) {
 }
 
 /**
+ * Analyze a whole-network (N = 1024 across L1..L4) bit-exact Uint8 upper-triangular
+ * correlation graph at strict threshold r > tau (equivalent to q > round(tau * quantScale)).
+ *
+ * Computes exact Within-layer, Adjacent-layer (|lu - lv| <= 1), and All-Pairs
+ * Union-Find connected components in a single ~2 ms pass, plus selects top
+ * rendering candidates per span family without allocating all edges.
+ */
+export function analyzeWholeNetworkGraph(u8Upper, tau, quantScale = 200, nTotal = 1024) {
+  const qThr = Math.round(tau * quantScale);
+
+  const pAll = new Int32Array(nTotal);
+  const sAll = new Int32Array(nTotal);
+  const pAdj = new Int32Array(nTotal);
+  const sAdj = new Int32Array(nTotal);
+  const pWit = new Int32Array(nTotal);
+  const sWit = new Int32Array(nTotal);
+  const degAll = new Int32Array(nTotal);
+  const degSame = new Int32Array(nTotal);
+  const degCross = new Int32Array(nTotal);
+
+  for (let i = 0; i < nTotal; i++) {
+    pAll[i] = i; sAll[i] = 1;
+    pAdj[i] = i; sAdj[i] = 1;
+    pWit[i] = i; sWit[i] = 1;
+  }
+
+  function find(p, x) {
+    while (p[x] !== x) {
+      p[x] = p[p[x]];
+      x = p[x];
+    }
+    return x;
+  }
+  function unite(p, s, a, b) {
+    const ra = find(p, a);
+    const rb = find(p, b);
+    if (ra === rb) return;
+    if (s[ra] < s[rb]) {
+      p[ra] = rb;
+      s[rb] += s[ra];
+    } else {
+      p[rb] = ra;
+      s[ra] += s[rb];
+    }
+  }
+
+  // Per-layer-pair (lu <= lv, 10 buckets) histograms of q (0..200) for balanced top-edge selection
+  const BUCKET_MAP = [
+    // lu=0: (0,0)->0, (0,1)->1, (0,2)->2, (0,3)->3
+    0, 1, 2, 3,
+    // lu=1: (1,1)->4, (1,2)->5, (1,3)->6
+    -1, 4, 5, 6,
+    // lu=2: (2,2)->7, (2,3)->8
+    -1, -1, 7, 8,
+    // lu=3: (3,3)->9
+    -1, -1, -1, 9,
+  ];
+  const hists = Array.from({ length: 10 }, () => new Int32Array(quantScale + 1));
+
+  let totalAllEdges = 0;
+  let totalWithinEdges = 0;
+  let totalAdjOnlyEdges = 0;
+  let totalSkipEdges = 0;
+
+  let idx = 0;
+  for (let i = 0; i < nTotal; i++) {
+    const li = i >> 8;
+    const li4 = li << 2;
+    for (let j = i + 1; j < nTotal; j++, idx++) {
+      const q = u8Upper[idx];
+      if (q <= qThr) continue;
+
+      const lj = j >> 8;
+      const diff = lj - li; // >= 0 since j > i
+      const bIdx = BUCKET_MAP[li4 + lj];
+      hists[bIdx][q]++;
+
+      totalAllEdges++;
+      degAll[i]++;
+      degAll[j]++;
+      unite(pAll, sAll, i, j);
+
+      if (diff === 0) {
+        totalWithinEdges++;
+        degSame[i]++;
+        degSame[j]++;
+        unite(pWit, sWit, i, j);
+        unite(pAdj, sAdj, i, j);
+      } else if (diff === 1) {
+        totalAdjOnlyEdges++;
+        degCross[i]++;
+        degCross[j]++;
+        unite(pAdj, sAdj, i, j);
+      } else {
+        totalSkipEdges++;
+        degCross[i]++;
+        degCross[j]++;
+      }
+    }
+  }
+
+  // Compute exact giant component sizes across all three edge families
+  let allGiantRoot = 0, allGiantSize = 1;
+  let adjGiantSize = 1;
+  let withinGiantSize = 1;
+  for (let i = 0; i < nTotal; i++) {
+    if (pAll[i] === i && sAll[i] > allGiantSize) {
+      allGiantSize = sAll[i];
+      allGiantRoot = i;
+    }
+    if (pAdj[i] === i && sAdj[i] > adjGiantSize) adjGiantSize = sAdj[i];
+    if (pWit[i] === i && sWit[i] > withinGiantSize) withinGiantSize = sWit[i];
+  }
+
+  const inGiantAll = new Uint8Array(nTotal);
+  if (allGiantSize >= 2) {
+    for (let i = 0; i < nTotal; i++) {
+      if (find(pAll, i) === allGiantRoot) inGiantAll[i] = 1;
+    }
+  }
+
+  // Balanced per-bucket q cutoff so every layer pair (within, adjacent, skip) is fairly represented
+  // Caps: within(0,4,7,9)=260, adjacent(1,5,8)=420, skip(2,6,3)=260
+  const BUCKET_CAPS = [260, 420, 260, 260, 260, 420, 260, 260, 420, 260];
+  const cuts = new Int32Array(10);
+  for (let b = 0; b < 10; b++) {
+    let acc = 0;
+    let cut = qThr + 1;
+    const h = hists[b];
+    const cap = BUCKET_CAPS[b];
+    for (let q = quantScale; q > qThr; q--) {
+      acc += h[q];
+      if (acc >= cap) {
+        cut = q;
+        break;
+      }
+    }
+    cuts[b] = cut;
+  }
+
+  const bucketEdges = Array.from({ length: 10 }, () => []);
+  idx = 0;
+  const invScale = 1.0 / quantScale;
+  for (let i = 0; i < nTotal; i++) {
+    const li = i >> 8;
+    const li4 = li << 2;
+    for (let j = i + 1; j < nTotal; j++, idx++) {
+      const q = u8Upper[idx];
+      if (q <= qThr) continue;
+      const bIdx = BUCKET_MAP[li4 + (j >> 8)];
+      if (q < cuts[bIdx]) continue;
+      const arr = bucketEdges[bIdx];
+      // Allow up to 2x cap before final sort so tied q values still include live firing neurons
+      if (arr.length < BUCKET_CAPS[bIdx] * 2) {
+        arr.push([i, j, q * invScale]);
+      }
+    }
+  }
+
+  return {
+    nTotal,
+    tau,
+    qThr,
+    quantScale,
+    u8Upper,
+    inGiantAll,
+    degAll,
+    degSame,
+    degCross,
+    withinGiantSize,
+    adjGiantSize,
+    allGiantSize,
+    withinFrac: withinGiantSize / nTotal,
+    adjFrac: adjGiantSize / nTotal,
+    allFrac: allGiantSize / nTotal,
+    totalAllEdges,
+    totalWithinEdges,
+    totalAdjOnlyEdges,
+    totalSkipEdges,
+    // Bucket indices: within=[0,4,7,9], adjacent=[1,5,8], skip=[2,6,3]
+    bucketEdges,
+  };
+}
+
+/**
+ * Retrieve ALL whole-network co-firing bonds (r > tau) incident to a single
+ * global neuron u (0..1023) across all 4 layers, sorted strongest first.
+ */
+export function getWholeNeuronBonds(wholeGraph, u, limit = 160) {
+  if (!wholeGraph || !wholeGraph.u8Upper) return [];
+  const { u8Upper, qThr, quantScale, nTotal } = wholeGraph;
+  const invScale = 1.0 / quantScale;
+  const out = [];
+  for (let v = 0; v < nTotal; v++) {
+    if (v === u) continue;
+    const q = u8Upper[pairIndex(u, v, nTotal)];
+    if (q > qThr) {
+      out.push([u, v, q * invScale]);
+    }
+  }
+  out.sort((a, b) => b[2] - a[2]);
+  return out.slice(0, limit);
+}
+
+/**
  * Load and cache binary & JSON assets for the observatory.
  */
 export class ObservatoryStore {
@@ -704,6 +909,8 @@ export class ObservatoryStore {
     this.galleryBytes = null;
     this.epochCache = new Map(); // `${modelId}:${epoch}` -> { analysis, model }
     this.corrCache = new Map();  // corr_file -> ArrayBuffer
+    this.wholeMetaCache = new Map(); // modelId -> meta JSON
+    this.wholeCorrCache = new Map(); // file -> Uint8Array
   }
 
   async init() {
@@ -755,5 +962,23 @@ export class ObservatoryStore {
     const buf = await res.arrayBuffer();
     this.corrCache.set(corrFile, buf);
     return buf;
+  }
+
+  async loadWholeMeta(modelId) {
+    if (this.wholeMetaCache.has(modelId)) return this.wholeMetaCache.get(modelId);
+    const res = await fetch(`${this.baseUrl}/whole/${modelId}_meta.json`);
+    if (!res.ok) throw new Error(`Failed to load whole-network metadata (${res.status})`);
+    const meta = await res.json();
+    this.wholeMetaCache.set(modelId, meta);
+    return meta;
+  }
+
+  async loadWholeCorr(relFile) {
+    if (this.wholeCorrCache.has(relFile)) return this.wholeCorrCache.get(relFile);
+    const res = await fetch(`${this.baseUrl}/${relFile}`);
+    if (!res.ok) throw new Error(`Failed to load ${relFile} (${res.status})`);
+    const u8 = new Uint8Array(await res.arrayBuffer());
+    this.wholeCorrCache.set(relFile, u8);
+    return u8;
   }
 }
