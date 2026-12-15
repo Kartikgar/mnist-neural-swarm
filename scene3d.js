@@ -10,7 +10,7 @@
  */
 
 import * as THREE from "./vendor/three.module.min.js";
-import { getWholeNeuronBonds } from "./engine.js?v=3";
+import { getWholeNeuronBonds } from "./engine.js?v=6";
 
 const SLAB_X = [-7.8, -4.1, -1.1, 1.9, 4.9, 8.1]; // Input, L1, L2, L3, L4, Output
 const INPUT_SIZE = 4.7;
@@ -134,6 +134,7 @@ export class NeuralChunk3D {
       new Float32Array(256),
     ];
     this.hiddenNormMax = [1, 1, 1, 1];
+    this.dispActiveGate = new Float32Array(1024); // smooth per-neuron τ-connectivity active gate
     this.targetOutput = new Float32Array(10);
     this.dispOutput = new Float32Array(10);
 
@@ -759,7 +760,11 @@ export class NeuralChunk3D {
     this.inputMesh.instanceMatrix.needsUpdate = true;
     this.inputMesh.instanceColor.needsUpdate = true;
 
-    // 2. Hidden Layers L1..L4
+    // 2. Hidden Layers L1..L4 (live activation gated smoothly by τ-connectivity cluster!)
+    const wg = this.wholeGraph;
+    const inGiantAll = wg ? wg.inGiantAll : null;
+    const degAll = wg ? wg.degAll : null;
+
     for (let l = 0; l < 4; l++) {
       const mesh = this.hiddenMeshes[l];
       const invNorm = 1.0 / Math.max(this.hiddenNormMax[l], 1e-4);
@@ -771,9 +776,18 @@ export class NeuralChunk3D {
         const norm = clamp(val * invNorm, 0, 1);
 
         const gId = (l << 8) + nIdx;
+        const inGiant = inGiantAll ? inGiantAll[gId] === 1 : true;
+        const hasBond = degAll ? degAll[gId] > 0 : true;
+        const targetGate = inGiant ? 1.0 : hasBond ? 0.32 : 0.0;
+        this.dispActiveGate[gId] += (targetGate - this.dispActiveGate[gId]) * vEase;
+        const gate = this.dispActiveGate[gId];
+
         const isFocused = focus && focus.layer === l && focus.index === nIdx;
         const isPeer = peers !== null && peers.has(gId);
-        const depth = 0.07 + norm * 0.44 + (isFocused ? 0.20 : isPeer ? 0.06 : 0);
+        const depth =
+          0.045 +
+          (0.11 + norm * 0.39) * gate +
+          (isFocused ? 0.22 : isPeer ? 0.08 : 0);
         const p = this.hiddenPos[l][nIdx];
 
         this.tmpDummy.position.set(p.x + depth * 0.5, p.y, p.z);
@@ -784,12 +798,32 @@ export class NeuralChunk3D {
         if (isFocused) {
           this.tmpColor.setRGB(1.65, 1.58, 1.42);
         } else {
-          const [r, g, b] = activationColorRGB(norm, false);
+          // Inactive/disconnected at current τ -> flat obsidian slate
+          // Secondary island (bonded but outside giant cluster) -> muted cool-slate/lavender glow
+          // Giant cluster at current τ -> vivid amber-gold-white scaled by live digit activation
+          let r, g, b;
+          if (gate <= 0.02) {
+            r = 0.065;
+            g = 0.085;
+            b = 0.135;
+          } else if (!inGiant && hasBond && gate < 0.55) {
+            const m = gate * (0.65 + 0.75 * norm);
+            r = lerp(0.065, 0.42, m);
+            g = lerp(0.085, 0.56, m);
+            b = lerp(0.135, 0.88, m);
+          } else {
+            const effNorm = clamp(0.22 + 0.78 * norm, 0, 1);
+            const [ar, ag, ab] = activationColorRGB(effNorm, false);
+            r = lerp(0.065, ar, gate);
+            g = lerp(0.085, ag, gate);
+            b = lerp(0.135, ab, gate);
+          }
+
           if (peers !== null) {
             if (isPeer) {
-              this.tmpColor.setRGB(r * 0.95 + 0.14, g * 1.05 + 0.24, b * 1.10 + 0.34);
+              this.tmpColor.setRGB(r * 0.95 + 0.18, g * 1.05 + 0.28, b * 1.10 + 0.38);
             } else {
-              this.tmpColor.setRGB(r * 0.36, g * 0.36, b * 0.36);
+              this.tmpColor.setRGB(r * 0.32, g * 0.32, b * 0.32);
             }
           } else {
             this.tmpColor.setRGB(r, g, b);

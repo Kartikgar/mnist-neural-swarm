@@ -10,8 +10,8 @@ import {
   analyzeWholeNetworkGraph,
   centerMNISTImage,
   parseUploadedImageToMNIST,
-} from "./engine.js?v=3";
-import { NeuralChunk3D } from "./scene3d.js?v=3";
+} from "./engine.js?v=6";
+import { NeuralChunk3D } from "./scene3d.js?v=6";
 
 const MODEL_ID = "d4_w256_s1";
 const store = new ObservatoryStore("./data");
