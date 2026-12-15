@@ -181,7 +181,7 @@ function updateConnectivityUI() {
   if (g4) {
     const pct = g4.fMaxWidth * 100;
     els.clusterPct.textContent = `${pct.toFixed(1)}%`;
-    els.clusterCount.textContent = `${g4.giantSize} / 256 neurons`;
+    els.clusterCount.textContent = `${g4.giantSize} / 256`;
     els.clusterBar.style.width = `${Math.min(100, pct).toFixed(1)}%`;
   } else {
     els.clusterPct.textContent = "—";

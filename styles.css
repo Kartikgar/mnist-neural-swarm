@@ -159,8 +159,6 @@ html, body {
 
 /* Shared Frosted Glass Corner Cards */
 .glass-card {
-  position: fixed;
-  z-index: 10;
   background: var(--glass);
   border: 1px solid var(--glass-border);
   border-radius: 16px;
@@ -171,6 +169,8 @@ html, body {
 
 /* Bottom-Left Input Pad */
 .hud-input {
+  position: fixed;
+  z-index: 10;
   bottom: 22px;
   left: 22px;
   width: 212px;
@@ -267,10 +267,10 @@ html, body {
   color: #fef3c7;
 }
 
-/* Bottom-Center Subtle Hint */
+/* Subtle Top-Center Hint */
 .scene-hint {
   position: fixed;
-  bottom: 24px;
+  top: 26px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
@@ -278,34 +278,43 @@ html, body {
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.02em;
-  color: rgba(148, 163, 184, 0.5);
+  color: rgba(148, 163, 184, 0.48);
   white-space: nowrap;
   transition: opacity 0.5s ease;
 }
 .scene-hint.faded {
-  opacity: 0.22;
+  opacity: 0.2;
 }
 
-/* Bottom-Right Minimal Prediction Card */
-.hud-output {
+/* Bottom-Right Side-by-Side Dock (Connectivity Stat next to Output Probability) */
+.hud-bottom-right {
+  position: fixed;
+  z-index: 10;
   bottom: 22px;
   right: 22px;
-  width: 220px;
-  padding: 13px 14px 12px;
   display: flex;
-  flex-direction: column;
-  gap: 11px;
+  align-items: stretch;
+  gap: 10px;
 }
 
-/* Top-Right Compact Connectivity & Tau Stat Window */
-.hud-connectivity {
-  top: 66px;
-  right: 22px;
-  width: 220px;
+/* Output Probability Card */
+.hud-output {
+  width: 216px;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Compact Connectivity & Tau Stat Card (directly left of Output Probability) */
+.hud-connectivity {
+  width: 216px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
 }
 .conn-head {
   display: flex;
@@ -548,14 +557,16 @@ html, body {
   margin-left: 8px;
 }
 
-/* Mobile adjustments */
-@media (max-width: 720px) {
+/* Responsive adjustments */
+@media (max-width: 1120px) {
   .scene-hint { display: none; }
+}
+@media (max-width: 780px) {
   .hud-brand { top: 14px; left: 14px; }
   .hud-brand p { display: none; }
   .hud-controls { top: 12px; right: 12px; }
-  .hud-connectivity { top: 56px; right: 12px; width: 184px; padding: 9px 10px; }
-  .hud-input { bottom: 12px; left: 12px; width: 174px; padding: 9px; }
-  .pad-wrap { width: 154px; height: 154px; }
-  .hud-output { bottom: 12px; right: 12px; width: 184px; padding: 10px; }
+  .hud-input { bottom: 12px; left: 12px; width: 170px; padding: 9px; }
+  .pad-wrap { width: 150px; height: 150px; }
+  .hud-bottom-right { bottom: 12px; right: 12px; flex-direction: column; gap: 8px; }
+  .hud-connectivity, .hud-output { width: 184px; padding: 10px; }
 }

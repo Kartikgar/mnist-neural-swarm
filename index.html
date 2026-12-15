@@ -38,30 +38,10 @@
     <button id="btn-reset-cam" class="pill" title="Reset 3D camera (or double-click scene)">↺</button>
   </nav>
 
-  <!-- Top-Right Small Connectivity Stat & Tau Window -->
-  <section class="glass-card hud-connectivity" aria-label="Connectivity statistics">
-    <div class="conn-head">
-      <span class="conn-label">Largest Cluster · L4</span>
-      <button id="btn-conn-mode" class="conn-mode-chip" title="Switch between current digit graph (200 images) and global class-residual graph (2,000 images)">Digit 8</button>
-    </div>
-
-    <div class="conn-main">
-      <span id="cluster-pct" class="conn-pct">71.9%</span>
-      <span id="cluster-count" class="conn-count">184 / 256 neurons</span>
-    </div>
-
-    <div class="conn-bar-track">
-      <div id="cluster-bar" class="conn-bar-fill" style="width: 71.9%"></div>
-    </div>
-
-    <div class="tau-row">
-      <label class="tau-lbl" for="tau-slider">τ</label>
-      <input id="tau-slider" class="tau-slider" type="range" min="0" max="0.95" step="0.01" value="0.50" />
-      <span id="tau-val" class="tau-val">0.50</span>
-    </div>
-
-    <div id="layer-cluster-mini" class="layer-cluster-mini"></div>
-  </section>
+  <!-- Subtle Top-Center Interaction Hint -->
+  <div id="scene-hint" class="scene-hint">
+    Drag to orbit · Scroll to zoom · Hover any neuron · Click to lock
+  </div>
 
   <!-- Bottom-Left Minimal Input Pad -->
   <section class="glass-card hud-input" aria-label="MNIST Input">
@@ -82,22 +62,43 @@
     <div id="digit-row" class="digit-row" title="Click a digit for a real MNIST image (click again for next style)"></div>
   </section>
 
-  <!-- Bottom-Center Subtle Interaction Hint -->
-  <div id="scene-hint" class="scene-hint">
-    Drag to orbit · Scroll to zoom · Hover any neuron · Click to lock
-  </div>
-
-  <!-- Bottom-Right Minimal Prediction Card -->
-  <section class="glass-card hud-output" aria-label="Network Prediction">
-    <div class="pred-top">
-      <div id="pred-digit" class="pred-digit">8</div>
-      <div class="pred-info">
-        <div class="pred-conf"><span id="pred-pct">99.9%</span></div>
-        <div id="pred-meta" class="pred-meta">MNIST #162</div>
+  <!-- Bottom-Right Dock: Connectivity Stat + Output Probability Side-by-Side -->
+  <div class="hud-bottom-right">
+    <section class="glass-card hud-connectivity" aria-label="Connectivity statistics">
+      <div class="conn-head">
+        <span class="conn-label">Largest Cluster · L4</span>
+        <button id="btn-conn-mode" class="conn-mode-chip" title="Switch between current digit graph (200 images) and global class-residual graph (2,000 images)">Digit 8</button>
       </div>
-    </div>
-    <div id="prob-bars" class="prob-spectrum"></div>
-  </section>
+
+      <div class="conn-main">
+        <span id="cluster-pct" class="conn-pct">71.9%</span>
+        <span id="cluster-count" class="conn-count">184 / 256</span>
+      </div>
+
+      <div class="conn-bar-track">
+        <div id="cluster-bar" class="conn-bar-fill" style="width: 71.9%"></div>
+      </div>
+
+      <div class="tau-row">
+        <label class="tau-lbl" for="tau-slider">τ</label>
+        <input id="tau-slider" class="tau-slider" type="range" min="0" max="0.95" step="0.01" value="0.50" />
+        <span id="tau-val" class="tau-val">0.50</span>
+      </div>
+
+      <div id="layer-cluster-mini" class="layer-cluster-mini"></div>
+    </section>
+
+    <section class="glass-card hud-output" aria-label="Network Prediction">
+      <div class="pred-top">
+        <div id="pred-digit" class="pred-digit">8</div>
+        <div class="pred-info">
+          <div class="pred-conf"><span id="pred-pct">99.9%</span></div>
+          <div id="pred-meta" class="pred-meta">MNIST #162</div>
+        </div>
+      </div>
+      <div id="prob-bars" class="prob-spectrum"></div>
+    </section>
+  </div>
 
   <!-- Whisper-Clean Hover Tag -->
   <div id="hover-tag" class="hover-tag hidden"></div>
