@@ -10,7 +10,7 @@
  */
 
 import * as THREE from "./vendor/three.module.min.js";
-import { getWholeNeuronBonds } from "./engine.js?v=6";
+import { getWholeNeuronBonds } from "./engine.js?v=7";
 
 const SLAB_X = [-7.8, -4.1, -1.1, 1.9, 4.9, 8.1]; // Input, L1, L2, L3, L4, Output
 const INPUT_SIZE = 4.7;
@@ -778,7 +778,7 @@ export class NeuralChunk3D {
         const gId = (l << 8) + nIdx;
         const inGiant = inGiantAll ? inGiantAll[gId] === 1 : true;
         const hasBond = degAll ? degAll[gId] > 0 : true;
-        const targetGate = inGiant ? 1.0 : hasBond ? 0.32 : 0.0;
+        const targetGate = inGiant ? 1.0 : hasBond ? 0.42 : 0.0;
         this.dispActiveGate[gId] += (targetGate - this.dispActiveGate[gId]) * vEase;
         const gate = this.dispActiveGate[gId];
 
@@ -799,18 +799,18 @@ export class NeuralChunk3D {
           this.tmpColor.setRGB(1.65, 1.58, 1.42);
         } else {
           // Inactive/disconnected at current τ -> flat obsidian slate
-          // Secondary island (bonded but outside giant cluster) -> muted cool-slate/lavender glow
+          // Secondary island (bonded but outside giant cluster) -> soft pale yellow glow
           // Giant cluster at current τ -> vivid amber-gold-white scaled by live digit activation
           let r, g, b;
           if (gate <= 0.02) {
             r = 0.065;
             g = 0.085;
             b = 0.135;
-          } else if (!inGiant && hasBond && gate < 0.55) {
-            const m = gate * (0.65 + 0.75 * norm);
-            r = lerp(0.065, 0.42, m);
-            g = lerp(0.085, 0.56, m);
-            b = lerp(0.135, 0.88, m);
+          } else if (!inGiant && hasBond && gate < 0.65) {
+            const m = clamp(gate * (1.25 + 1.15 * norm), 0, 1);
+            r = lerp(0.065, 1.05, m);
+            g = lerp(0.085, 0.94, m);
+            b = lerp(0.135, 0.48, m);
           } else {
             const effNorm = clamp(0.22 + 0.78 * norm, 0, 1);
             const [ar, ag, ab] = activationColorRGB(effNorm, false);
