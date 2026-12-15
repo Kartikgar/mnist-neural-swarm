@@ -290,11 +290,159 @@ html, body {
 .hud-output {
   bottom: 22px;
   right: 22px;
-  width: 214px;
+  width: 220px;
   padding: 13px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+/* Top-Right Compact Connectivity & Tau Stat Window */
+.hud-connectivity {
+  top: 66px;
+  right: 22px;
+  width: 220px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.conn-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.conn-mode-chip {
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.conn-mode-chip:hover {
+  background: rgba(56, 189, 248, 0.24);
+  color: #fff;
+}
+.conn-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.conn-pct {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fef3c7;
+  line-height: 1;
+}
+.conn-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.conn-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.conn-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #f59e0b, #fde047);
+  transition: width 0.16s ease-out;
+}
+.tau-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.tau-lbl {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+.tau-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+.tau-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fde047;
+  border: 2px solid #0b101c;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.55);
+  cursor: pointer;
+}
+.tau-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fde047;
+  border: 2px solid #0b101c;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.55);
+  cursor: pointer;
+}
+.tau-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: #f8fafc;
+  min-width: 30px;
+  text-align: right;
+}
+.layer-cluster-mini {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.lcm-cell {
+  text-align: center;
+  font-family: var(--font-mono);
+}
+.lcm-l {
+  display: block;
+  font-size: 9px;
+  color: var(--dim);
+}
+.lcm-v {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-top: 1px;
+}
+.lcm-cell.primary .lcm-v {
+  color: #fde047;
 }
 .pred-top {
   display: flex;
@@ -406,7 +554,8 @@ html, body {
   .hud-brand { top: 14px; left: 14px; }
   .hud-brand p { display: none; }
   .hud-controls { top: 12px; right: 12px; }
+  .hud-connectivity { top: 56px; right: 12px; width: 184px; padding: 9px 10px; }
   .hud-input { bottom: 12px; left: 12px; width: 174px; padding: 9px; }
   .pad-wrap { width: 154px; height: 154px; }
-  .hud-output { bottom: 12px; right: 12px; width: 168px; padding: 10px; }
+  .hud-output { bottom: 12px; right: 12px; width: 184px; padding: 10px; }
 }

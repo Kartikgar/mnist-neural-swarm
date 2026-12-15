@@ -1,12 +1,14 @@
 /**
  * MNIST · Clean 3D Neural Network Controller
- * Minimalist interactive binding between the corner draw/MNIST pad and the 3D chunk.
+ * Connects the corner draw/MNIST pad, live τ connectivity bar & cluster stat card,
+ * and the full-viewport Three.js 3D neural network chunk.
  */
 
 import {
   ObservatoryStore,
   forwardMLP,
   getCorrSlot,
+  analyzeThresholdGraph,
   centerMNISTImage,
   parseUploadedImageToMNIST,
 } from "./engine.js";
@@ -18,15 +20,19 @@ const store = new ObservatoryStore("./data");
 const state = {
   epoch: 20,
   bundle: null,
-  corrSlices: [null, null, null, null],
+  corrBuffers: [null, null, null, null], // raw ArrayBuffers for L1..L4
+  layerGraphs: [null, null, null, null], // analyzeThresholdGraph results
   pixels255: new Uint8Array(784),
   forwardRes: null,
   groundTruth: null,
   sourceLabel: "",
-  showBonds: false,
+  showBonds: true,
+  tau: 0.50,
+  connMode: "digit", // "digit" (per predicted digit) | "residual" (global class-residual)
   isDrawing: false,
   lastPt: null,
   digitCursor: new Int32Array(10),
+  epochLoadSeq: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +44,15 @@ const els = {
   epochPills: $("epoch-pills"),
   btnBonds: $("btn-bonds"),
   btnResetCam: $("btn-reset-cam"),
+
+  btnConnMode: $("btn-conn-mode"),
+  clusterPct: $("cluster-pct"),
+  clusterCount: $("cluster-count"),
+  clusterBar: $("cluster-bar"),
+  tauSlider: $("tau-slider"),
+  tauVal: $("tau-val"),
+  layerClusterMini: $("layer-cluster-mini"),
+
   padDropzone: $("pad-dropzone"),
   drawCanvas: $("draw-canvas"),
   padHint: $("pad-hint"),
@@ -71,7 +86,7 @@ async function init() {
 
     await loadEpoch(20);
 
-    // Load an expressive real MNIST Digit 8 immediately so the 3D chunk lights up on arrival
+    // Load a crisp real MNIST Digit 8 immediately so the 3D chunk and L4 cluster stat (71.9%) light up on arrival
     loadDigitSample(8, 2);
 
     els.loader.classList.add("done");
@@ -83,15 +98,16 @@ async function init() {
 }
 
 async function loadEpoch(epoch) {
+  const seq = ++state.epochLoadSeq;
   state.epoch = epoch;
   els.epochPills.querySelectorAll(".pill").forEach((b) => {
     b.classList.toggle("active", Number(b.dataset.epoch) === epoch);
   });
 
   const bundle = await store.loadModelEpoch(MODEL_ID, epoch);
+  if (seq !== state.epochLoadSeq) return;
   state.bundle = bundle;
 
-  // Update clean header readout
   const info = bundle.spec.epoch_info[String(epoch)];
   const acc =
     info.test_accuracy != null
@@ -101,24 +117,25 @@ async function loadEpoch(epoch) {
       : `Epoch ${epoch}`;
   els.modelSubtitle.textContent = `4-Layer MLP · 28×28 → 256×4 → 10 · ${epoch === 0 ? "Untrained Init" : `Ep ${epoch}`} (${acc})`;
 
-  // Lazy-load correlation buffers only if Bonds is toggled on
-  if (state.showBonds) {
-    await ensureCorrSlices();
-  } else {
-    state.corrSlices = [null, null, null, null];
-  }
+  // Load L4 (primary last hidden layer) immediately so stats are instant, then fill L1..L3 in background
+  const layers = bundle.analysis.layers;
+  const l4Buf = await store.loadLayerCorr(layers[3].corr_file);
+  if (seq !== state.epochLoadSeq) return;
+  state.corrBuffers = [null, null, null, l4Buf];
 
-  chunk3D.setModelBundle(bundle.model, bundle.analysis, state.corrSlices);
+  chunk3D.setModelBundle(bundle.model, bundle.analysis, [null, null, null, null]);
   runForward();
-}
 
-async function ensureCorrSlices() {
-  if (!state.bundle) return;
-  const layers = state.bundle.analysis.layers;
-  const bufs = await Promise.all(layers.map((l) => store.loadLayerCorr(l.corr_file)));
-  // Slot 1 = pooled 2,000-image correlation matrix
-  state.corrSlices = bufs.map((buf, i) => getCorrSlot(buf, 1, layers[i].corr_pairs));
-  chunk3D.corrSlices = state.corrSlices;
+  // Fetch L1..L3 correlation matrices asynchronously for full 4-layer cluster stats & 3D bonds
+  Promise.all([
+    store.loadLayerCorr(layers[0].corr_file),
+    store.loadLayerCorr(layers[1].corr_file),
+    store.loadLayerCorr(layers[2].corr_file),
+  ]).then(([b0, b1, b2]) => {
+    if (seq !== state.epochLoadSeq) return;
+    state.corrBuffers = [b0, b1, b2, l4Buf];
+    recomputeConnectivity();
+  });
 }
 
 function runForward() {
@@ -126,6 +143,60 @@ function runForward() {
   state.forwardRes = forwardMLP(state.bundle.model, state.pixels255);
   chunk3D.updateActivations(state.pixels255, state.forwardRes);
   updatePredictionUI();
+  recomputeConnectivity();
+}
+
+function recomputeConnectivity() {
+  if (!state.bundle || !state.forwardRes) return;
+  const layers = state.bundle.analysis.layers;
+  const pred = state.forwardRes.pred;
+  const isDigit = state.connMode === "digit";
+  const slot = isDigit ? 2 + pred : 0; // slot 2..11 = per-digit, slot 0 = class-residual
+
+  const slices = [null, null, null, null];
+  const graphs = [null, null, null, null];
+
+  for (let l = 0; l < 4; l++) {
+    const buf = state.corrBuffers[l];
+    if (!buf) continue;
+    const lay = layers[l];
+    const slice = getCorrSlot(buf, slot, lay.corr_pairs);
+    const activeMask = isDigit ? lay.active_digits[pred] : lay.active_residual;
+    // Exact strict threshold graph r > tau matching audited study metrics
+    const g = analyzeThresholdGraph(slice, lay.width, activeMask, state.tau, null, 280);
+    slices[l] = slice;
+    graphs[l] = g;
+  }
+
+  state.layerGraphs = graphs;
+  chunk3D.setConnectivityState(state.tau, slices, graphs);
+  updateConnectivityUI();
+}
+
+function updateConnectivityUI() {
+  const pred = state.forwardRes ? state.forwardRes.pred : 0;
+  els.btnConnMode.textContent = state.connMode === "digit" ? `Digit ${pred}` : "Class-Resid";
+
+  const g4 = state.layerGraphs[3];
+  if (g4) {
+    const pct = g4.fMaxWidth * 100;
+    els.clusterPct.textContent = `${pct.toFixed(1)}%`;
+    els.clusterCount.textContent = `${g4.giantSize} / 256 neurons`;
+    els.clusterBar.style.width = `${Math.min(100, pct).toFixed(1)}%`;
+  } else {
+    els.clusterPct.textContent = "—";
+    els.clusterCount.textContent = "loading…";
+    els.clusterBar.style.width = "0%";
+  }
+
+  // Mini 4-layer cluster percentage row (L1 .. L4)
+  let html = "";
+  for (let l = 0; l < 4; l++) {
+    const g = state.layerGraphs[l];
+    const val = g ? `${Math.round(g.fMaxWidth * 100)}%` : "…";
+    html += `<div class="lcm-cell${l === 3 ? " primary" : ""}"><span class="lcm-l">L${l + 1}</span><span class="lcm-v">${val}</span></div>`;
+  }
+  els.layerClusterMini.innerHTML = html;
 }
 
 function updatePredictionUI() {
@@ -264,7 +335,9 @@ function handleHover3D(hit, cx, cy) {
   } else {
     const act = state.forwardRes.activations[hit.layer][hit.index];
     const pref = state.bundle.analysis.layers[hit.layer].preferred_digit[hit.index];
-    els.hoverTag.innerHTML = `<strong>L${hit.layer + 1} · #${hit.index}</strong><span class="ht-sub">act ${act.toFixed(2)}${pref >= 0 ? ` · prefers ${pref}` : ""}</span>`;
+    const g = state.layerGraphs[hit.layer];
+    const inGC = g && g.compRank[hit.index] === 0;
+    els.hoverTag.innerHTML = `<strong>L${hit.layer + 1} · #${hit.index}</strong><span class="ht-sub">act ${act.toFixed(2)}${pref >= 0 ? ` · prefers ${pref}` : ""}${inGC ? " · Giant" : ""}</span>`;
   }
 
   els.hoverTag.classList.remove("hidden");
@@ -301,15 +374,27 @@ function bindEvents() {
   });
 
   // Swarm correlation bonds toggle
-  els.btnBonds.addEventListener("click", async () => {
+  els.btnBonds.addEventListener("click", () => {
     state.showBonds = !state.showBonds;
     els.btnBonds.classList.toggle("active", state.showBonds);
-    if (state.showBonds) await ensureCorrSlices();
     chunk3D.setShowBonds(state.showBonds);
   });
 
   // Reset camera
   els.btnResetCam.addEventListener("click", () => chunk3D.resetCamera());
+
+  // Tau threshold slider (live connectivity metric + 3D bonds!)
+  els.tauSlider.addEventListener("input", () => {
+    state.tau = Number(els.tauSlider.value);
+    els.tauVal.textContent = state.tau.toFixed(2);
+    recomputeConnectivity();
+  });
+
+  // Toggle between current predicted Digit graph and global Class-Residual graph
+  els.btnConnMode.addEventListener("click", () => {
+    state.connMode = state.connMode === "digit" ? "residual" : "digit";
+    recomputeConnectivity();
+  });
 
   // Smooth drawing pad
   const getPt = (e) => {
@@ -340,7 +425,6 @@ function bindEvents() {
   };
 
   els.drawCanvas.addEventListener("pointerdown", (e) => {
-    // If starting fresh over a loaded MNIST sample, auto-clear so drawing feels instant!
     if (state.groundTruth !== null) {
       const ctx = els.drawCanvas.getContext("2d");
       ctx.fillStyle = "#000000";
@@ -370,7 +454,6 @@ function bindEvents() {
   els.btnRandom.addEventListener("click", loadRandomSample);
   els.uploadInput.addEventListener("change", () => handleUploadedImage(els.uploadInput.files[0]));
 
-  // Drag-and-drop image directly onto the draw pad
   els.padDropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
     els.padDropzone.classList.add("dragover");
@@ -382,7 +465,6 @@ function bindEvents() {
     handleUploadedImage(e.dataTransfer.files[0]);
   });
 
-  // Fade bottom hint on first 3D drag
   els.viewport.addEventListener("pointerdown", () => els.sceneHint.classList.add("faded"), { once: true });
 }
 

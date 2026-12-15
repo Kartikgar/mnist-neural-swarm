@@ -34,9 +34,34 @@
       <button class="pill active" data-epoch="20">Ep 20</button>
     </div>
     <span class="pill-sep"></span>
-    <button id="btn-bonds" class="pill" title="Toggle within-layer 3D correlation arches (r > 0.55)">Bonds</button>
+    <button id="btn-bonds" class="pill active" title="Toggle within-layer 3D correlation arches (r > τ)">Bonds</button>
     <button id="btn-reset-cam" class="pill" title="Reset 3D camera (or double-click scene)">↺</button>
   </nav>
+
+  <!-- Top-Right Small Connectivity Stat & Tau Window -->
+  <section class="glass-card hud-connectivity" aria-label="Connectivity statistics">
+    <div class="conn-head">
+      <span class="conn-label">Largest Cluster · L4</span>
+      <button id="btn-conn-mode" class="conn-mode-chip" title="Switch between current digit graph (200 images) and global class-residual graph (2,000 images)">Digit 8</button>
+    </div>
+
+    <div class="conn-main">
+      <span id="cluster-pct" class="conn-pct">71.9%</span>
+      <span id="cluster-count" class="conn-count">184 / 256 neurons</span>
+    </div>
+
+    <div class="conn-bar-track">
+      <div id="cluster-bar" class="conn-bar-fill" style="width: 71.9%"></div>
+    </div>
+
+    <div class="tau-row">
+      <label class="tau-lbl" for="tau-slider">τ</label>
+      <input id="tau-slider" class="tau-slider" type="range" min="0" max="0.95" step="0.01" value="0.50" />
+      <span id="tau-val" class="tau-val">0.50</span>
+    </div>
+
+    <div id="layer-cluster-mini" class="layer-cluster-mini"></div>
+  </section>
 
   <!-- Bottom-Left Minimal Input Pad -->
   <section class="glass-card hud-input" aria-label="MNIST Input">

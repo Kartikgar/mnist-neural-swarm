@@ -131,8 +131,10 @@ export class NeuralChunk3D {
     // Model & live data state
     this.model = null;
     this.analysis = null;
-    this.corrSlices = [null, null, null, null]; // pooled Int16Array per hidden layer
-    this.showBonds = false;
+    this.corrSlices = [null, null, null, null]; // active-mode Int16Array per hidden layer
+    this.layerGraphs = [null, null, null, null]; // analyzeThresholdGraph output per layer
+    this.showBonds = true;
+    this.tau = 0.50;
     this.predDigit = 0;
 
     // Target vs smoothly interpolated visual arrays
@@ -421,6 +423,13 @@ export class NeuralChunk3D {
 
   setShowBonds(enabled) {
     this.showBonds = enabled;
+    this.rebuildBonds();
+  }
+
+  setConnectivityState(tau, corrSlices, layerGraphs) {
+    this.tau = tau;
+    this.corrSlices = corrSlices;
+    this.layerGraphs = layerGraphs;
     this.rebuildBonds();
   }
 
@@ -714,7 +723,8 @@ export class NeuralChunk3D {
   }
 
   /**
-   * Optional within-layer 3D Swarm Correlation Arches (r > 0.5 between actively co-firing neurons).
+   * Within-layer 3D Swarm Correlation Arches controlled live by threshold τ.
+   * Highlights Giant Component bonds in crisp cyan and secondary islands in soft violet.
    */
   rebuildBonds() {
     const posArr = this.bondLines.geometry.attributes.position.array;
@@ -726,51 +736,46 @@ export class NeuralChunk3D {
 
     let segCount = 0;
     const STEPS = 6;
-    const intThresh = Math.round(0.55 * 32767);
 
     for (let l = 0; l < 4; l++) {
-      const slice = this.corrSlices[l];
-      if (!slice) continue;
+      const g = this.layerGraphs[l];
+      if (!g || !g.edges || g.edges.length === 0) continue;
+
+      // Prioritize strongest edges whose endpoints are active, capped cleanly per slab so 3D stays airy
       const act = this.targetHidden[l];
-      const activeIds = [];
-      for (let i = 0; i < 256; i++) {
-        if (act[i] > 0.05) activeIds.push([i, act[i]]);
+      const ranked = [];
+      for (let i = 0; i < g.edges.length; i++) {
+        const e = g.edges[i];
+        const fireBoost = (act[e[0]] > 0.05 ? 1 : 0) + (act[e[1]] > 0.05 ? 1 : 0);
+        ranked.push([e[0], e[1], e[2], fireBoost]);
       }
-      activeIds.sort((a, b) => b[1] - a[1]);
-      const topIds = activeIds.slice(0, 56).map((p) => p[0]);
+      ranked.sort((a, b) => b[3] - a[3] || b[2] - a[2]);
+      const chosen = ranked.slice(0, 72);
+      const compRank = g.compRank;
 
-      const pairs = [];
-      for (let a = 0; a < topIds.length; a++) {
-        for (let b = a + 1; b < topIds.length; b++) {
-          let u = topIds[a];
-          let v = topIds[b];
-          if (u > v) { const t = u; u = v; v = t; }
-          const pIdx = u * 256 - ((u * (u + 1)) >> 1) + (v - u - 1);
-          const raw = slice[pIdx];
-          if (raw > intThresh) {
-            pairs.push([u, v, raw / 32767.0]);
-          }
-        }
-      }
-      pairs.sort((a, b) => b[2] - a[2]);
-      const chosen = pairs.slice(0, 95);
-
-      for (const [u, v, rVal] of chosen) {
+      for (const [u, v, rVal, fireBoost] of chosen) {
         if (segCount + STEPS >= this.maxBondSegs) break;
         const p0 = this.hiddenPos[l][u];
         const p2 = this.hiddenPos[l][v];
         const dist = p0.distanceTo(p2);
-        const lift = 0.24 + Math.min(0.85, dist * 0.28);
+        const lift = 0.18 + Math.min(0.56, dist * 0.22);
         const mx = p0.x + lift;
         const my = (p0.y + p2.y) * 0.5;
         const mz = (p0.z + p2.z) * 0.5;
-        const s = clamp((rVal - 0.55) / 0.4, 0.2, 1);
 
-        let prevX = p0.x + 0.14, prevY = p0.y, prevZ = p0.z;
+        const inGiant = compRank[u] === 0 && compRank[v] === 0;
+        const s = clamp((rVal - this.tau) / Math.max(0.15, 0.96 - this.tau), 0.25, 1);
+        const bright = fireBoost === 2 ? 1.0 : fireBoost === 1 ? 0.65 : 0.35;
+
+        const cr = (inGiant ? 0.16 + 0.18 * s : 0.62) * bright;
+        const cg = (inGiant ? 0.68 + 0.26 * s : 0.44) * bright;
+        const cb = (inGiant ? 0.96 : 0.98) * bright;
+
+        let prevX = p0.x + 0.12, prevY = p0.y, prevZ = p0.z;
         for (let k = 1; k <= STEPS; k++) {
           const t = k / STEPS;
           const it = 1 - t;
-          const nx = it * it * (p0.x + 0.14) + 2 * it * t * mx + t * t * (p2.x + 0.14);
+          const nx = it * it * (p0.x + 0.12) + 2 * it * t * mx + t * t * (p2.x + 0.12);
           const ny = it * it * p0.y + 2 * it * t * my + t * t * p2.y;
           const nz = it * it * p0.z + 2 * it * t * mz + t * t * p2.z;
 
@@ -782,9 +787,6 @@ export class NeuralChunk3D {
           posArr[o + 4] = ny;
           posArr[o + 5] = nz;
 
-          const cr = 0.18 + 0.22 * s;
-          const cg = 0.68 + 0.24 * s;
-          const cb = 0.96;
           colArr[o] = cr; colArr[o + 1] = cg; colArr[o + 2] = cb;
           colArr[o + 3] = cr; colArr[o + 4] = cg; colArr[o + 5] = cb;
           segCount++;
