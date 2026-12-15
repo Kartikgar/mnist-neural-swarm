@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <!-- Full-Viewport Interactive 3D Neural Network Chunk -->
@@ -109,13 +109,25 @@
         <span><i class="bdot bdot-adj"></i>Adjacent</span>
         <span><i class="bdot bdot-skip"></i>Skip-layer</span>
       </div>
-
-      <div class="conn-explain">
-        <p><strong>What is τ?</strong> Any two hidden neurons across <em>L1–L4</em> bond when their co-firing correlation exceeds <em>r &gt; τ</em>. Raise <strong>τ</strong> to keep only the strongest links.</p>
-        <p><strong>Largest Cluster:</strong> % of all 1,024 hidden neurons joined into one connected group. Switch <strong>Init → Ep 20</strong> above to see cross-layer bonds emerge.</p>
-      </div>
     </section>
   </div>
+
+  <!-- Detached Bottom-Center Explanation Bar -->
+  <aside class="glass-card hud-explain-bar" aria-label="Explanation of tau and largest cluster">
+    <div class="exp-col">
+      <div class="exp-title exp-title-tau">What is τ?</div>
+      <p class="exp-body">
+        Any two hidden neurons across <em>L1–L4</em> form a bond when their co-firing correlation exceeds <em>r &gt; τ</em>. Raise <strong>τ</strong> to keep only the strongest links.
+      </p>
+    </div>
+    <div class="exp-sep" aria-hidden="true"></div>
+    <div class="exp-col">
+      <div class="exp-title exp-title-cluster">Largest Cluster</div>
+      <p class="exp-body">
+        Share of all <strong>1,024</strong> hidden neurons joined into one connected group. Switch <strong>Init → Ep 20</strong> above to watch cross-layer bonds emerge during training.
+      </p>
+    </div>
+  </aside>
 
   <!-- Whisper-Clean Hover Tag -->
   <div id="hover-tag" class="hover-tag hidden"></div>

@@ -322,12 +322,12 @@ html, body {
 }
 
 .hud-connectivity {
-  width: 432px;
-  padding: 20px 22px;
+  width: 368px;
+  padding: 18px 20px;
   border-radius: 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 13px;
 }
 .conn-head {
   display: flex;
@@ -523,28 +523,59 @@ html, body {
 .bdot-within { background: #22d3ee; box-shadow: 0 0 7px rgba(34, 211, 238, 0.75); }
 .bdot-adj { background: #60a5fa; box-shadow: 0 0 7px rgba(96, 165, 250, 0.75); }
 .bdot-skip { background: #a78bfa; box-shadow: 0 0 7px rgba(167, 139, 250, 0.75); }
-.conn-explain {
+/* Detached Bottom-Center Explanation Bar */
+.hud-explain-bar {
+  position: fixed;
+  z-index: 10;
+  bottom: 22px;
+  left: 252px;
+  right: 408px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 17px 22px;
+  border-radius: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  align-items: stretch;
+  gap: 20px;
+}
+.exp-col {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 11px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 6px;
+}
+.exp-title {
+  font-family: var(--font-mono);
   font-size: 13px;
-  line-height: 1.5;
-  color: #94a3b8;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.conn-explain p {
+.exp-title-tau {
+  color: #7dd3fc;
+}
+.exp-title-cluster {
+  color: #fde047;
+}
+.exp-body {
   margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
 }
-.conn-explain strong {
-  color: #e2e8f0;
+.exp-body strong {
+  color: #f8fafc;
   font-weight: 600;
 }
-.conn-explain em {
+.exp-body em {
   font-style: normal;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: #7dd3fc;
+}
+.exp-sep {
+  width: 1px;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* Floating Hover Tag */
@@ -569,13 +600,25 @@ html, body {
 }
 
 /* Responsive adjustments */
-@media (max-width: 1120px) {
+@media (max-width: 1200px) {
   .scene-hint { display: none; }
+  .hud-explain-bar {
+    padding: 13px 16px;
+    gap: 14px;
+  }
+  .exp-title { font-size: 11.5px; }
+  .exp-body { font-size: 13px; }
 }
-@media (max-width: 900px) {
-  .hud-connectivity { width: 356px; padding: 16px 18px; gap: 11px; }
-  .conn-pct { font-size: 34px; }
-  .conn-explain { font-size: 11.5px; }
+@media (max-width: 1020px) {
+  .hud-explain-bar {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .exp-sep { display: none; }
+  .exp-body { font-size: 12px; }
+}
+@media (max-width: 860px) {
+  .hud-explain-bar { display: none; }
 }
 @media (max-width: 780px) {
   .hud-brand { top: 14px; left: 14px; }
@@ -592,5 +635,4 @@ html, body {
   .tau-val { font-size: 13px; min-width: 46px; }
   .lcm-v { font-size: 12.5px; }
   .bond-legend { font-size: 9.5px; }
-  .conn-explain { font-size: 10.5px; }
 }
