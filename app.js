@@ -11,8 +11,8 @@ import {
   analyzeThresholdGraph,
   centerMNISTImage,
   parseUploadedImageToMNIST,
-} from "./engine.js";
-import { NeuralChunk3D } from "./scene3d.js";
+} from "./engine.js?v=2";
+import { NeuralChunk3D } from "./scene3d.js?v=2";
 
 const MODEL_ID = "d4_w256_s1";
 const store = new ObservatoryStore("./data");
