@@ -179,6 +179,31 @@ html, body {
   flex-direction: column;
   gap: 8px;
 }
+.pad-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+}
+.pad-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #f8fafc;
+}
+.pad-pen-icon {
+  color: var(--accent-hi);
+  flex-shrink: 0;
+}
+.pad-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--muted);
+}
 .pad-wrap {
   position: relative;
   width: 188px;
@@ -286,89 +311,76 @@ html, body {
   opacity: 0.2;
 }
 
-/* Bottom-Right Side-by-Side Dock (Connectivity Stat next to Output Probability) */
+/* Bottom-Right Expanded Connectivity & Tau Control Card */
 .hud-bottom-right {
   position: fixed;
   z-index: 10;
   bottom: 22px;
   right: 22px;
   display: flex;
-  align-items: stretch;
-  gap: 10px;
+  align-items: flex-end;
 }
 
-/* Output Probability Card */
-.hud-output {
-  width: 216px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-/* Compact Connectivity & Tau Stat Card (directly left of Output Probability) */
 .hud-connectivity {
-  width: 216px;
-  padding: 12px 14px;
+  width: 336px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 7px;
+  gap: 11px;
 }
 .conn-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 .conn-label {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   color: var(--muted);
 }
 .conn-mode-chip {
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: rgba(56, 189, 248, 0.14);
   color: #bae6fd;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 3px 9px;
   border-radius: 999px;
   cursor: pointer;
   transition: all 0.14s ease;
 }
 .conn-mode-chip:hover {
-  background: rgba(56, 189, 248, 0.24);
+  background: rgba(56, 189, 248, 0.26);
   color: #fff;
 }
 .conn-main {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 .conn-pct {
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: 32px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: #fef3c7;
   line-height: 1;
 }
 .conn-count {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 .conn-bar-track {
   width: 100%;
-  height: 5px;
+  height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
 .conn-bar-fill {
@@ -377,163 +389,137 @@ html, body {
   background: linear-gradient(90deg, #38bdf8, #f59e0b, #fde047);
   transition: width 0.16s ease-out;
 }
-.tau-row {
+.tau-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 9px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.tau-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding-top: 2px;
 }
 .tau-lbl {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.tau-sym {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: #7dd3fc;
+  margin-left: 2px;
+}
+.tau-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: #fde047;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 1px 8px;
+  border-radius: 6px;
+  min-width: 48px;
+  text-align: center;
 }
 .tau-slider {
-  flex: 1;
+  width: 100%;
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   outline: none;
   cursor: pointer;
+  margin: 2px 0;
 }
 .tau-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #fde047;
-  border: 2px solid #0b101c;
-  box-shadow: 0 0 10px rgba(253, 224, 71, 0.55);
+  border: 2.5px solid #0b101c;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.65);
   cursor: pointer;
 }
 .tau-slider::-moz-range-thumb {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #fde047;
-  border: 2px solid #0b101c;
-  box-shadow: 0 0 10px rgba(253, 224, 71, 0.55);
+  border: 2.5px solid #0b101c;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.65);
   cursor: pointer;
 }
-.tau-val {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: #f8fafc;
-  min-width: 30px;
-  text-align: right;
-}
-.layer-cluster-mini {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-.lcm-cell {
-  text-align: center;
-  font-family: var(--font-mono);
-}
-.lcm-l {
-  display: block;
-  font-size: 9px;
-  color: var(--dim);
-}
-.lcm-v {
-  display: block;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #cbd5e1;
-  margin-top: 1px;
-}
-.lcm-cell.primary .lcm-v {
-  color: #fde047;
-}
-.pred-top {
+.tau-scale {
   display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.pred-digit {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.42);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 24px;
-  font-weight: 700;
-  color: #fef3c7;
-  flex-shrink: 0;
-}
-.pred-info {
-  min-width: 0;
-}
-.pred-conf {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 600;
-  color: #fff;
-}
-.pred-meta {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Sleek 10-bar vertical micro probability spectrum */
-.prob-spectrum {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 5px;
-  height: 54px;
-  align-items: end;
-}
-.ps-col {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-.ps-track {
-  width: 100%;
-  flex: 1;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 3px;
-  display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-}
-.ps-bar {
-  width: 100%;
-  border-radius: 3px;
-  background: rgba(148, 163, 184, 0.45);
-  transition: height 0.14s ease-out, background 0.14s ease;
-}
-.ps-col.top .ps-bar {
-  background: linear-gradient(180deg, #fde047, #f59e0b);
-}
-.ps-lbl {
+  justify-content: space-between;
   font-family: var(--font-mono);
   font-size: 9.5px;
   color: var(--dim);
 }
-.ps-col.top .ps-lbl {
-  color: #fef3c7;
+.layer-cluster-mini {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.lcm-cell {
+  text-align: center;
+  font-family: var(--font-mono);
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.lcm-cell.primary {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+.lcm-l {
+  display: block;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+.lcm-v {
+  display: block;
+  font-size: 12px;
   font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 2px;
+}
+.lcm-cell.primary .lcm-v {
+  color: #fde047;
+}
+.conn-explain {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+.conn-explain p {
+  margin: 0;
+}
+.conn-explain strong {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+.conn-explain em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #7dd3fc;
 }
 
 /* Floating Hover Tag */
@@ -567,6 +553,9 @@ html, body {
   .hud-controls { top: 12px; right: 12px; }
   .hud-input { bottom: 12px; left: 12px; width: 170px; padding: 9px; }
   .pad-wrap { width: 150px; height: 150px; }
-  .hud-bottom-right { bottom: 12px; right: 12px; flex-direction: column; gap: 8px; }
-  .hud-connectivity, .hud-output { width: 184px; padding: 10px; }
+  .pad-sub { display: none; }
+  .hud-bottom-right { bottom: 12px; right: 12px; }
+  .hud-connectivity { width: 230px; padding: 11px 12px; gap: 8px; }
+  .conn-pct { font-size: 24px; }
+  .conn-explain { font-size: 10px; }
 }

@@ -45,9 +45,19 @@
 
   <!-- Bottom-Left Minimal Input Pad -->
   <section class="glass-card hud-input" aria-label="MNIST Input">
+    <div class="pad-header">
+      <span class="pad-title">
+        <svg class="pad-pen-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path fill="currentColor" d="M12.146 1.854a1.5 1.5 0 0 1 2.122 2.122L5.621 12.62l-3.18.795a.5.5 0 0 1-.606-.606l.795-3.18 9.516-7.775zm1.414.707a.5.5 0 0 0-.707 0L11.5 3.914l1.586 1.586 1.354-1.353a.5.5 0 0 0 0-.707l-.88-.88zM10.793 4.621 3.475 11.94l-.45 1.797 1.797-.45 7.318-7.318-1.347-1.348z"/>
+        </svg>
+        Draw a Digit
+      </span>
+      <span class="pad-sub">or pick 0–9</span>
+    </div>
+
     <div class="pad-wrap" id="pad-dropzone">
       <canvas id="draw-canvas" width="224" height="224"></canvas>
-      <div id="pad-hint" class="pad-hint">Draw a digit</div>
+      <div id="pad-hint" class="pad-hint">Draw here</div>
     </div>
 
     <div class="pad-actions">
@@ -62,41 +72,42 @@
     <div id="digit-row" class="digit-row" title="Click a digit for a real MNIST image (click again for next style)"></div>
   </section>
 
-  <!-- Bottom-Right Dock: Connectivity Stat + Output Probability Side-by-Side -->
+  <!-- Bottom-Right Expanded Connectivity & Tau Control Card -->
   <div class="hud-bottom-right">
-    <section class="glass-card hud-connectivity" aria-label="Connectivity statistics">
+    <section class="glass-card hud-connectivity" aria-label="Connectivity threshold and largest cluster statistics">
       <div class="conn-head">
         <span class="conn-label">Largest Cluster · L4</span>
-        <button id="btn-conn-mode" class="conn-mode-chip" title="Switch between current digit graph (200 images) and global class-residual graph (2,000 images)">Digit 8</button>
+        <button id="btn-conn-mode" class="conn-mode-chip" title="Toggle between the current digit's 200 validation images and the full 2,000-image class-residual validation set">Digit 8</button>
       </div>
 
       <div class="conn-main">
         <span id="cluster-pct" class="conn-pct">71.9%</span>
-        <span id="cluster-count" class="conn-count">184 / 256</span>
+        <span id="cluster-count" class="conn-count">184 / 256 neurons</span>
       </div>
 
       <div class="conn-bar-track">
         <div id="cluster-bar" class="conn-bar-fill" style="width: 71.9%"></div>
       </div>
 
-      <div class="tau-row">
-        <label class="tau-lbl" for="tau-slider">τ</label>
+      <div class="tau-block">
+        <div class="tau-header">
+          <label class="tau-lbl" for="tau-slider">Connectivity Threshold <span class="tau-sym">τ</span></label>
+          <span id="tau-val" class="tau-val">0.50</span>
+        </div>
         <input id="tau-slider" class="tau-slider" type="range" min="0" max="0.95" step="0.01" value="0.50" />
-        <span id="tau-val" class="tau-val">0.50</span>
+        <div class="tau-scale">
+          <span>0.00 loose</span>
+          <span>0.50</span>
+          <span>0.95 strict</span>
+        </div>
       </div>
 
       <div id="layer-cluster-mini" class="layer-cluster-mini"></div>
-    </section>
 
-    <section class="glass-card hud-output" aria-label="Network Prediction">
-      <div class="pred-top">
-        <div id="pred-digit" class="pred-digit">8</div>
-        <div class="pred-info">
-          <div class="pred-conf"><span id="pred-pct">99.9%</span></div>
-          <div id="pred-meta" class="pred-meta">MNIST #162</div>
-        </div>
+      <div class="conn-explain">
+        <p><strong>What is τ?</strong> Neurons link (cyan arches) when their co-firing correlation exceeds <em>r &gt; τ</em>. Raise <strong>τ</strong> to keep only the strongest links.</p>
+        <p><strong>Largest Cluster:</strong> % of neurons wired into one connected group. Switch <strong>Init → Ep 20</strong> above to see training organize them.</p>
       </div>
-      <div id="prob-bars" class="prob-spectrum"></div>
     </section>
   </div>
 

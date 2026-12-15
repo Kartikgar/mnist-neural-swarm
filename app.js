@@ -61,10 +61,6 @@ const els = {
   uploadInput: $("upload-input"),
   digitRow: $("digit-row"),
   sceneHint: $("scene-hint"),
-  predDigit: $("pred-digit"),
-  predPct: $("pred-pct"),
-  predMeta: $("pred-meta"),
-  probBars: $("prob-bars"),
   hoverTag: $("hover-tag"),
 };
 
@@ -81,7 +77,6 @@ async function init() {
     });
 
     buildDigitButtons();
-    buildProbSpectrum();
     bindEvents();
 
     await loadEpoch(20);
@@ -142,7 +137,6 @@ function runForward() {
   if (!state.bundle) return;
   state.forwardRes = forwardMLP(state.bundle.model, state.pixels255);
   chunk3D.updateActivations(state.pixels255, state.forwardRes);
-  updatePredictionUI();
   recomputeConnectivity();
 }
 
@@ -175,13 +169,13 @@ function recomputeConnectivity() {
 
 function updateConnectivityUI() {
   const pred = state.forwardRes ? state.forwardRes.pred : 0;
-  els.btnConnMode.textContent = state.connMode === "digit" ? `Digit ${pred}` : "Class-Resid";
+  els.btnConnMode.textContent = state.connMode === "digit" ? `Digit ${pred}` : "All Digits";
 
   const g4 = state.layerGraphs[3];
   if (g4) {
     const pct = g4.fMaxWidth * 100;
     els.clusterPct.textContent = `${pct.toFixed(1)}%`;
-    els.clusterCount.textContent = `${g4.giantSize} / 256`;
+    els.clusterCount.textContent = `${g4.giantSize} / 256 neurons`;
     els.clusterBar.style.width = `${Math.min(100, pct).toFixed(1)}%`;
   } else {
     els.clusterPct.textContent = "—";
@@ -197,28 +191,6 @@ function updateConnectivityUI() {
     html += `<div class="lcm-cell${l === 3 ? " primary" : ""}"><span class="lcm-l">L${l + 1}</span><span class="lcm-v">${val}</span></div>`;
   }
   els.layerClusterMini.innerHTML = html;
-}
-
-function updatePredictionUI() {
-  const res = state.forwardRes;
-  els.predDigit.textContent = String(res.pred);
-  els.predPct.textContent = `${(res.confidence * 100).toFixed(1)}%`;
-
-  if (state.groundTruth !== null) {
-    const ok = res.pred === state.groundTruth;
-    els.predMeta.textContent = `${state.sourceLabel} · ${ok ? "Match ✓" : `True ${state.groundTruth}`}`;
-  } else {
-    els.predMeta.textContent = state.sourceLabel || "Hand-drawn";
-  }
-
-  const cols = els.probBars.children;
-  for (let d = 0; d < 10; d++) {
-    const col = cols[d];
-    const bar = col.firstElementChild.firstElementChild;
-    const pct = Math.max(2, res.probs[d] * 100);
-    bar.style.height = `${pct.toFixed(1)}%`;
-    col.classList.toggle("top", d === res.pred);
-  }
 }
 
 function renderPixelsToPad(pixels255) {
@@ -308,16 +280,6 @@ function buildDigitButtons() {
     b.textContent = String(d);
     b.addEventListener("click", () => loadDigitSample(d));
     els.digitRow.appendChild(b);
-  }
-}
-
-function buildProbSpectrum() {
-  els.probBars.innerHTML = "";
-  for (let d = 0; d < 10; d++) {
-    const col = document.createElement("div");
-    col.className = "ps-col";
-    col.innerHTML = `<div class="ps-track"><div class="ps-bar" style="height:2%"></div></div><span class="ps-lbl">${d}</span>`;
-    els.probBars.appendChild(col);
   }
 }
 
