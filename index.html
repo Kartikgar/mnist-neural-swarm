@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural Swarm · Interactive MNIST Pattern Observatory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-title">Loading MNIST Neural Swarm</div>
+      <div id="loading-status" class="loading-sub">Fetching trained weights &amp; 200 real MNIST digits…</div>
+    </div>
+  </div>
+
+  <!-- Top Observatory Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+      </div>
+      <div class="brand-text">
+        <h1>Neural Swarm</h1>
+        <span class="badge-mnist">MNIST Pattern Observatory</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="ctrl-group">
+        <label for="model-select">Network</label>
+        <select id="model-select" title="Choose trained MNIST MLP architecture"></select>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Training Epoch</label>
+        <div class="epoch-bar">
+          <div id="epoch-pills" class="pill-row"></div>
+          <button id="btn-play-epochs" class="btn-icon-pill" title="Animate this image across training epochs 0 → 20">
+            ▶ Evolve
+          </button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Hidden Layer</label>
+        <div id="layer-pills" class="pill-row"></div>
+      </div>
+
+      <button id="btn-guide" class="btn-ghost" title="How to read the neural patterns">ⓘ Guide</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Observatory Workspace -->
+  <main class="workspace">
+    <!-- LEFT COLUMN: MNIST INPUT STUDIO -->
+    <aside class="panel panel-left">
+      <div class="panel-header">
+        <h2>MNIST Input Studio</h2>
+        <span id="input-source-tag" class="meta-pill">MNIST Test</span>
+      </div>
+
+      <div class="mode-tabs" role="tablist">
+        <button class="mode-tab active" data-input-tab="draw" role="tab">Draw</button>
+        <button class="mode-tab" data-input-tab="mnist" role="tab">MNIST</button>
+        <button class="mode-tab" data-input-tab="upload" role="tab">Upload</button>
+        <button class="mode-tab" data-input-tab="morph" role="tab">Compare</button>
+      </div>
+
+      <!-- Shared Drawing / Interactive Canvas Stage -->
+      <section class="canvas-studio">
+        <div class="draw-stage-wrap">
+          <div class="draw-canvas-box">
+            <canvas id="draw-canvas" width="224" height="224"></canvas>
+            <div class="draw-hint" id="draw-hint">Draw a digit (0–9)</div>
+          </div>
+
+          <div class="mini-previews">
+            <div class="mini-card">
+              <div class="mini-label">28×28 Input</div>
+              <canvas id="preview-28" width="84" height="84"></canvas>
+            </div>
+            <div class="mini-card">
+              <div class="mini-label" id="saliency-label">∂Logit / ∂x</div>
+              <canvas id="preview-saliency" width="84" height="84"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Draw tools bar (visible in Draw/MNIST/Upload modes) -->
+        <div id="draw-tools" class="draw-tools">
+          <div class="tool-row">
+            <button id="btn-pen" class="btn-sm active" title="Draw brush">Pen</button>
+            <button id="btn-eraser" class="btn-sm" title="Erase strokes">Erase</button>
+            <button id="btn-clear" class="btn-sm" title="Clear canvas">Clear</button>
+            <button id="btn-random-mnist" class="btn-sm accent" title="Load a random real MNIST digit">🎲 Random</button>
+          </div>
+          <div class="tool-row compact-sliders">
+            <label class="inline-slider">
+              <span>Brush</span>
+              <input id="brush-size" type="range" min="10" max="28" value="17" />
+            </label>
+            <label class="toggle-chip" title="Apply canonical MNIST 20×20 center-of-mass framing to drawn strokes">
+              <input id="chk-autocenter" type="checkbox" checked />
+              <span>Auto-Center</span>
+            </label>
+          </div>
+          <div class="quick-digit-bar" title="Click any digit (0–9) to load a real MNIST example; click again to cycle handwriting styles">
+            <span class="quick-lbl">Try MNIST:</span>
+            <div id="quick-digit-btns" class="quick-digit-btns"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Panel: Real MNIST Gallery -->
+      <section id="tab-mnist" class="input-subpanel hidden">
+        <div class="gallery-filters">
+          <div id="digit-filter-pills" class="digit-filter-row"></div>
+          <div class="gallery-subfilters">
+            <button class="chip-sm active" data-tag-filter="all">All (200)</button>
+            <button class="chip-sm" data-tag-filter="typical">Clean</button>
+            <button class="chip-sm" data-tag-filter="varied">Stylized</button>
+            <button class="chip-sm warn" data-tag-filter="tricky">Tricky / Edge</button>
+          </div>
+        </div>
+        <div id="mnist-gallery-grid" class="gallery-grid" aria-label="Real MNIST test digits"></div>
+      </section>
+
+      <!-- Tab Panel: Upload Custom Image -->
+      <section id="tab-upload" class="input-subpanel hidden">
+        <label id="upload-dropzone" class="dropzone" for="upload-input">
+          <input id="upload-input" type="file" accept="image/*" hidden />
+          <div class="dropzone-icon">⬆</div>
+          <div class="dropzone-title">Drop or choose a handwritten digit image</div>
+          <div class="dropzone-sub">PNG / JPG / WebP · Auto-inverts white paper &amp; centers to 28×28 MNIST format</div>
+        </label>
+        <div class="upload-actions">
+          <button id="btn-invert-input" class="btn-sm">Invert Colors</button>
+          <button id="btn-center-now" class="btn-sm">Center Mass</button>
+        </div>
+      </section>
+
+      <!-- Tab Panel: Compare & Morph A <-> B -->
+      <section id="tab-morph" class="input-subpanel hidden">
+        <div class="morph-slots">
+          <div class="morph-slot">
+            <div class="morph-slot-head">
+              <span class="dot-cyan"></span>
+              <span>Input A</span>
+              <span id="morph-a-lbl" class="mono-val">Digit 0</span>
+            </div>
+            <canvas id="morph-canvas-a" width="72" height="72"></canvas>
+            <div class="morph-slot-btns">
+              <button id="btn-set-a-current" class="btn-xs">Use Canvas</button>
+              <button id="btn-rand-a" class="btn-xs">🎲</button>
+            </div>
+          </div>
+
+          <div class="morph-mid">
+            <div class="morph-arrow">↔</div>
+            <button id="btn-swap-ab" class="btn-xs" title="Swap A and B">Swap</button>
+          </div>
+
+          <div class="morph-slot">
+            <div class="morph-slot-head">
+              <span class="dot-rose"></span>
+              <span>Input B</span>
+              <span id="morph-b-lbl" class="mono-val">Digit 8</span>
+            </div>
+            <canvas id="morph-canvas-b" width="72" height="72"></canvas>
+            <div class="morph-slot-btns">
+              <button id="btn-set-b-current" class="btn-xs">Use Canvas</button>
+              <button id="btn-rand-b" class="btn-xs">🎲</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="morph-slider-card">
+          <div class="slider-head">
+            <span>Morph Blend (A → B)</span>
+            <span id="morph-alpha-val" class="mono-val">0%</span>
+          </div>
+          <div class="morph-controls-row">
+            <input id="morph-slider" type="range" min="0" max="100" value="0" />
+            <button id="btn-play-morph" class="btn-xs accent">▶</button>
+          </div>
+          <div class="preset-pairs">
+            <span class="tiny-lbl">Presets:</span>
+            <button class="chip-xs" data-pair="0,8">0↔8</button>
+            <button class="chip-xs" data-pair="1,7">1↔7</button>
+            <button class="chip-xs" data-pair="3,8">3↔8</button>
+            <button class="chip-xs" data-pair="4,9">4↔9</button>
+            <button class="chip-xs" data-pair="6,0">6↔0</button>
+          </div>
+        </div>
+
+        <div id="compare-stats" class="compare-stats-box">
+          <div class="cstat"><span class="cstat-k">Layer Cosine</span><span id="cmp-cosine" class="cstat-v">—</span></div>
+          <div class="cstat"><span class="cstat-k">Active Jaccard</span><span id="cmp-jaccard" class="cstat-v">—</span></div>
+          <div class="cstat"><span class="cstat-k">Shared / A / B</span><span id="cmp-overlap" class="cstat-v">—</span></div>
+        </div>
+      </section>
+
+      <!-- Live Perturbations Drawer -->
+      <details class="perturb-drawer">
+        <summary>
+          <span>Live Perturbations (Shift · Rotate · Noise)</span>
+          <span id="perturb-badge" class="tiny-badge hidden">Active</span>
+        </summary>
+        <div class="perturb-body">
+          <label class="p-slider">
+            <span>Shift X</span>
+            <input id="p-shift-x" type="range" min="-6" max="6" step="0.5" value="0" />
+            <span id="val-shift-x" class="mono-val">0</span>
+          </label>
+          <label class="p-slider">
+            <span>Shift Y</span>
+            <input id="p-shift-y" type="range" min="-6" max="6" step="0.5" value="0" />
+            <span id="val-shift-y" class="mono-val">0</span>
+          </label>
+          <label class="p-slider">
+            <span>Rotate</span>
+            <input id="p-rotate" type="range" min="-35" max="35" step="1" value="0" />
+            <span id="val-rotate" class="mono-val">0°</span>
+          </label>
+          <label class="p-slider">
+            <span>Noise</span>
+            <input id="p-noise" type="range" min="0" max="100" step="2" value="0" />
+            <span id="val-noise" class="mono-val">0%</span>
+          </label>
+          <button id="btn-reset-perturb" class="btn-xs full-w">Reset Perturbations</button>
+        </div>
+      </details>
+
+      <!-- Live Softmax Prediction Readout -->
+      <section class="prediction-card">
+        <div class="pred-summary">
+          <div class="pred-digit-ring" id="pred-digit-badge">8</div>
+          <div class="pred-meta">
+            <div class="pred-top-line">
+              <span class="pred-title">Predicted: <strong id="pred-digit-text">8</strong></span>
+              <span id="pred-gt-badge" class="gt-badge">True: 8 ✓</span>
+            </div>
+            <div class="pred-sub-line">
+              Confidence <strong id="pred-conf">99.9%</strong> · Entropy <span id="pred-entropy">0.01</span> bits
+            </div>
+            <div id="ablation-delta-banner" class="ablation-banner hidden"></div>
+          </div>
+        </div>
+        <div id="prob-bars" class="prob-bars" title="Click any digit bar to inspect its saliency ∂logit/∂x"></div>
+      </section>
+    </aside>
+
+    <!-- CENTER STAGE: NEURAL PATTERN VISUALIZATIONS -->
+    <section class="panel panel-center">
+      <div class="stage-header">
+        <div class="view-tabs" role="tablist">
+          <button class="view-tab active" data-view-tab="constellation" role="tab">
+            ✦ Neural Constellation
+          </button>
+          <button class="view-tab" data-view-tab="flow" role="tab">
+            ⫶ Network Flow &amp; Layers
+          </button>
+          <button class="view-tab" data-view-tab="analysis" role="tab">
+            ▦ Correlations &amp; Percolation
+          </button>
+        </div>
+        <div id="model-accuracy-pill" class="model-status-pill">Test Acc: 97.98%</div>
+      </div>
+
+      <!-- VIEW 1: HERO NEURAL CONSTELLATION -->
+      <div id="view-constellation" class="stage-view active">
+        <div class="constellation-toolbar">
+          <div class="segmented" id="graph-mode-group">
+            <button class="seg-btn active" data-gmode="active" title="Correlation filaments connecting neurons actively firing on your input image">Active Firing Web</button>
+            <button class="seg-btn" data-gmode="digit" title="200-image per-digit constellation (Figure 2A) with live firing overlay">Digit Constellation</button>
+            <button class="seg-btn" data-gmode="residual" title="2,000-image class-residual emergent giant cluster with live firing overlay">Class-Residual Web</button>
+            <button class="seg-btn" data-gmode="diff" title="Compare Input A vs Input B: shared superposed neurons (gold) vs A (cyan) vs B (rose)">Diff A↔B</button>
+          </div>
+
+          <div class="toolbar-right">
+            <select id="pin-digit-select" class="compact-select hidden" title="Pin a specific digit's 200-image constellation">
+              <option value="-1">Auto (Pred)</option>
+              <option value="0">Digit 0</option>
+              <option value="1">Digit 1</option>
+              <option value="2">Digit 2</option>
+              <option value="3">Digit 3</option>
+              <option value="4">Digit 4</option>
+              <option value="5">Digit 5</option>
+              <option value="6">Digit 6</option>
+              <option value="7">Digit 7</option>
+              <option value="8">Digit 8</option>
+              <option value="9">Digit 9</option>
+            </select>
+
+            <label class="tau-control" title="Correlation threshold τ: edges connect pairs with Pearson r > τ">
+              <span>τ</span>
+              <input id="tau-slider" type="range" min="0" max="0.95" step="0.01" value="0.50" />
+              <span id="tau-val" class="mono-val">0.50</span>
+            </label>
+
+            <label class="toggle-chip sm">
+              <input id="chk-edges" type="checkbox" checked />
+              <span>Edges</span>
+            </label>
+            <label class="toggle-chip sm">
+              <input id="chk-digit-rings" type="checkbox" />
+              <span>Pref Rings</span>
+            </label>
+            <button id="btn-reset-zoom" class="btn-xs" title="Reset constellation zoom & pan">Reset</button>
+          </div>
+        </div>
+
+        <div class="canvas-stage-wrap">
+          <canvas id="constellation-canvas"></canvas>
+
+          <!-- Floating Top-Right Mode Title -->
+          <div class="hud-top-right">
+            <div id="constellation-title" class="hud-title">L4 · Active Co-Firing Web</div>
+            <div id="constellation-subtitle" class="hud-sub">Fixed neuron coordinates · Click any star to inspect ∂a/∂x</div>
+          </div>
+
+          <!-- Floating Bottom Stats & Legend HUD -->
+          <div class="hud-bottom">
+            <div id="constellation-stats" class="hud-stats"></div>
+            <div id="constellation-legend" class="hud-legend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: FULL NETWORK FLOW & LAYER GRIDS -->
+      <div id="view-flow" class="stage-view">
+        <div class="constellation-toolbar">
+          <div class="toolbar-note">
+            Live activation maps across all hidden layers with strongest weighted synaptic pathways (<code>aᵢ · wᵢⱼ</code>). Click any neuron tile to inspect.
+          </div>
+          <div class="toolbar-right">
+            <span class="tiny-lbl">Tile Order:</span>
+            <div class="segmented" id="flow-order-group">
+              <button class="seg-btn active" data-forder="seriation">Correlated Blocks</button>
+              <button class="seg-btn" data-forder="selectivity">Digit Preference</button>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-stage-wrap">
+          <canvas id="flow-canvas"></canvas>
+        </div>
+        <div id="layer-telemetry-strip" class="telemetry-strip"></div>
+      </div>
+
+      <!-- VIEW 3: CORRELATION MATRIX, PERCOLATION CURVES & SELECTIVITY BARCODE -->
+      <div id="view-analysis" class="stage-view">
+        <div class="analysis-grid">
+          <div class="analysis-card">
+            <div class="card-head">
+              <h3>Seriated Correlation Matrix</h3>
+              <div class="segmented mini" id="corr-slot-group">
+                <button class="seg-btn active" data-cslot="residual">Class-Resid.</button>
+                <button class="seg-btn" data-cslot="pooled">Pooled</button>
+                <button class="seg-btn" data-cslot="digit">Pred Digit</button>
+              </div>
+            </div>
+            <div class="card-sub">Gold margin ticks mark neurons actively firing on your current image. Hover cells for exact Pearson r.</div>
+            <div class="analysis-canvas-box">
+              <canvas id="corr-matrix-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="analysis-card">
+            <div class="card-head">
+              <h3>Percolation Curve f<sub>max</sub>(τ)</h3>
+              <span id="perc-tau-badge" class="mono-pill">τ₀.₅ = 0.70</span>
+            </div>
+            <div class="card-sub">Largest cluster fraction vs threshold τ across all 10 digits, class-residual, 200-img pooled control (◆), and shuffle null.</div>
+            <div class="analysis-canvas-box">
+              <canvas id="percolation-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="analysis-card wide-card">
+            <div class="card-head">
+              <h3>Digit Selectivity vs. Shared Backbone (Live Firing Overlay)</h3>
+              <span class="card-tag">Sorted by Preferred Digit 0–9 · GC = # Digits in Giant Cluster</span>
+            </div>
+            <div class="analysis-canvas-box tall">
+              <canvas id="selectivity-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: DEEP NEURON INSPECTOR & ABLATION LAB -->
+    <aside class="panel panel-right">
+      <div class="panel-header">
+        <h2>Neuron &amp; Pattern Inspector</h2>
+        <button id="btn-deselect-neuron" class="btn-xs hidden">Clear Focus</button>
+      </div>
+
+      <!-- Selected Neuron Deep-Dive Card -->
+      <section id="neuron-detail-card" class="inspector-section hidden">
+        <div class="neuron-head">
+          <div>
+            <div id="nd-title" class="nd-title">L4 · Neuron #142</div>
+            <div id="nd-tags" class="nd-tags"></div>
+          </div>
+          <div class="nd-act-box">
+            <div class="nd-act-lbl">Live Act</div>
+            <div id="nd-act-val" class="nd-act-val">4.82</div>
+          </div>
+        </div>
+
+        <!-- 28x28 Receptive Field / Live Backpropagated Sensitivity -->
+        <div class="rf-block">
+          <div class="rf-header">
+            <span id="rf-title">Live Sensitivity (∂a / ∂x)</span>
+            <div class="segmented mini" id="rf-mode-group">
+              <button class="seg-btn active" data-rfmode="grad">Grad</button>
+              <button class="seg-btn" data-rfmode="ixg">Input×Grad</button>
+              <button class="seg-btn" data-rfmode="overlay">Overlay</button>
+            </div>
+          </div>
+          <div class="rf-canvas-row">
+            <canvas id="neuron-rf-canvas" width="112" height="112"></canvas>
+            <div class="rf-explain">
+              <p id="rf-caption">Warm coral pixels excite this neuron; cool cyan pixels inhibit it on the current image.</p>
+              <div class="rf-legend">
+                <span class="leg-chip cyan">− Inhibit</span>
+                <span class="leg-chip coral">+ Excite</span>
+              </div>
+              <button id="btn-toggle-silence-selected" class="btn-sm danger full-w">Silence Neuron</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Digit Selectivity Mini Chart -->
+        <div class="sub-block">
+          <div class="sub-title">Mean Activation Across MNIST Digits (2,000-img probe)</div>
+          <div id="nd-digit-bars" class="mini-digit-bars"></div>
+        </div>
+
+        <!-- Top Correlated Peers -->
+        <div class="sub-block">
+          <div class="sub-title">Strongest Correlated Peers (click to jump)</div>
+          <div id="nd-peers" class="peer-chips"></div>
+        </div>
+      </section>
+
+      <!-- Default Overview when no specific neuron selected -->
+      <section id="layer-overview-card" class="inspector-section">
+        <div class="tip-banner">
+          Click any neuron in the constellation, layer grid, or barcode to inspect its <strong>28×28 sensitivity map</strong> (<code>∂a/∂x</code>), digit tuning, and correlated peers.
+        </div>
+        <div class="sub-block">
+          <div class="sub-title">Top Firing Neurons in <span id="top-firing-layer">L4</span></div>
+          <div id="top-firing-list" class="top-firing-list"></div>
+        </div>
+      </section>
+
+      <!-- Live Pattern Similarity to Canonical Digit Profiles -->
+      <section class="inspector-section">
+        <div class="sub-title">Layer Pattern Similarity to Canonical Digits (Cosine)</div>
+        <div id="digit-sim-bars" class="sim-bars"></div>
+        <div id="gc-overlap-note" class="metric-note"></div>
+      </section>
+
+      <!-- Interactive Causal Ablation Lab -->
+      <section class="inspector-section ablation-section">
+        <div class="sub-head-row">
+          <div class="sub-title">Live Neuron Ablation Lab</div>
+          <span id="ablation-count-pill" class="tiny-badge muted">0 silenced</span>
+        </div>
+        <p class="tiny-desc">Zero out hidden neurons in the current layer and watch the network's prediction react in real time.</p>
+        <div class="ablation-btn-grid">
+          <button id="btn-ablate-top" class="btn-xs">Silence Top 15 Firing</button>
+          <button id="btn-ablate-gc" class="btn-xs">Silence Giant Cluster</button>
+          <button id="btn-ablate-rand" class="btn-xs">Silence Random 20%</button>
+          <button id="btn-ablate-reset" class="btn-xs accent">Restore All</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Floating Tooltip for Canvas Hover -->
+  <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
+
+  <!-- Research Guide Modal -->
+  <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="guide-title">How to Explore MNIST Neural Swarm Patterns</h2>
+        <button id="btn-close-guide" class="btn-xs">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-item">
+          <h4>1. Put Any MNIST Digit In (Live 60 FPS Inference)</h4>
+          <p><strong>Draw</strong> freely on the pad (with optional canonical MNIST center-of-mass framing), browse <strong>200 real MNIST test digits</strong> (including clean, stylized, and tricky edge cases), <strong>Upload</strong> your own handwritten digit image, or open <strong>Compare</strong> to morph smoothly between two digits (e.g., <code>0 ↔ 8</code>).</p>
+        </div>
+        <div class="guide-item">
+          <h4>2. Same Neurons, Different Input Constellations</h4>
+          <p>Every neuron in a hidden layer is pinned to a fixed 2D coordinate derived from its cross-digit selectivity profile. Switching inputs never moves neurons — instead, watch different luminous star webs ignite atop the exact same 256-unit substrate. Toggle between <strong>Active Firing Web</strong> (only currently firing pairs with <code>r &gt; τ</code>), <strong>Digit Constellation</strong> (the 200-image per-digit graph), <strong>Class-Residual Web</strong> (within-class co-fluctuations), and <strong>Diff A↔B</strong> (gold = shared superposed units, cyan = Input A, rose = Input B).</p>
+        </div>
+        <div class="guide-item">
+          <h4>3. Scrub Training Epochs (0 → 20) &amp; Threshold τ</h4>
+          <p>Press <strong>▶ Evolve</strong> to watch your exact digit pass through the untrained random network (Epoch 0) up to Epoch 20 — seeing chaotic low-correlation fragments coalesce into a dense giant collective. Compare against the <strong>Random-Label Control</strong> to see why structured learning matters, and slide <strong>τ</strong> to watch percolation clusters fragment in real time.</p>
+        </div>
+        <div class="guide-item">
+          <h4>4. Click Any Neuron &amp; Run Live Ablations</h4>
+          <p>Clicking any neuron computes its exact backpropagated sensitivity map <code>∂a/∂x</code> (or learned weight receptive field in L1) right in your browser, showing which strokes excite or inhibit it. Use the <strong>Ablation Lab</strong> to silence individual neurons, the top-firing group, or the Giant Component and observe distributed redundancy firsthand.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

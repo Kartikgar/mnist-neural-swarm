@@ -1,0 +1,257 @@
+{
+  "project": "Neural Swarm \u2014 MNIST Pattern Observatory",
+  "dataset": "MNIST",
+  "normalization": {
+    "mean": 0.1307,
+    "std": 0.3081
+  },
+  "default_model": "d4_w256_s1",
+  "gallery": {
+    "meta_file": "mnist_gallery.json",
+    "bin_file": "mnist_gallery.bin"
+  },
+  "models": [
+    {
+      "id": "d4_w256_s1",
+      "label": "d4\u00d7w256 (Deep Swarm)",
+      "short_label": "4L \u00d7 256",
+      "description": "4 hidden layers \u00d7 256 ReLU units \u00b7 Featured report model (97.98% test acc)",
+      "depth": 4,
+      "width": 256,
+      "seed": 1,
+      "is_control": false,
+      "epochs": [
+        0,
+        1,
+        2,
+        5,
+        10,
+        20
+      ],
+      "default_epoch": 20,
+      "epoch_info": {
+        "0": {
+          "epoch": 0,
+          "analysis_file": "models/d4_w256_s1_ep000.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep000.weights.bin",
+          "val_accuracy": 0.0925,
+          "train_accuracy": null,
+          "test_accuracy": null,
+          "tau_05_residual": 0.25,
+          "f_max_05_residual_width": 0.06641,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 3e-05
+        },
+        "1": {
+          "epoch": 1,
+          "analysis_file": "models/d4_w256_s1_ep001.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep001.weights.bin",
+          "val_accuracy": 0.954,
+          "train_accuracy": 0.9003,
+          "test_accuracy": null,
+          "tau_05_residual": 0.75,
+          "f_max_05_residual_width": 0.78125,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00181
+        },
+        "2": {
+          "epoch": 2,
+          "analysis_file": "models/d4_w256_s1_ep002.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep002.weights.bin",
+          "val_accuracy": 0.9671,
+          "train_accuracy": 0.9648,
+          "test_accuracy": null,
+          "tau_05_residual": 0.75,
+          "f_max_05_residual_width": 0.79297,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00132
+        },
+        "5": {
+          "epoch": 5,
+          "analysis_file": "models/d4_w256_s1_ep005.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep005.weights.bin",
+          "val_accuracy": 0.9687,
+          "train_accuracy": 0.9851,
+          "test_accuracy": null,
+          "tau_05_residual": 0.75,
+          "f_max_05_residual_width": 0.80078,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00215
+        },
+        "10": {
+          "epoch": 10,
+          "analysis_file": "models/d4_w256_s1_ep010.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep010.weights.bin",
+          "val_accuracy": 0.9796,
+          "train_accuracy": 0.9921,
+          "test_accuracy": null,
+          "tau_05_residual": 0.75,
+          "f_max_05_residual_width": 0.80469,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00353
+        },
+        "20": {
+          "epoch": 20,
+          "analysis_file": "models/d4_w256_s1_ep020.analysis.json",
+          "weights_file": "models/d4_w256_s1_ep020.weights.bin",
+          "val_accuracy": 0.9763,
+          "train_accuracy": 0.9949,
+          "test_accuracy": 0.9798,
+          "tau_05_residual": 0.7,
+          "f_max_05_residual_width": 0.82812,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00541
+        }
+      }
+    },
+    {
+      "id": "d2_w128_s0",
+      "label": "d2\u00d7w128 (Balanced MLP)",
+      "short_label": "2L \u00d7 128",
+      "description": "2 hidden layers \u00d7 128 ReLU units \u00b7 Mid-scale MNIST baseline",
+      "depth": 2,
+      "width": 128,
+      "seed": 0,
+      "is_control": false,
+      "epochs": [
+        0,
+        2,
+        10,
+        20
+      ],
+      "default_epoch": 20,
+      "epoch_info": {
+        "0": {
+          "epoch": 0,
+          "analysis_file": "models/d2_w128_s0_ep000.analysis.json",
+          "weights_file": "models/d2_w128_s0_ep000.weights.bin",
+          "val_accuracy": 0.0923,
+          "train_accuracy": null,
+          "test_accuracy": null,
+          "tau_05_residual": 0.25,
+          "f_max_05_residual_width": 0.00781,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00016
+        },
+        "2": {
+          "epoch": 2,
+          "analysis_file": "models/d2_w128_s0_ep002.analysis.json",
+          "weights_file": "models/d2_w128_s0_ep002.weights.bin",
+          "val_accuracy": 0.9588,
+          "train_accuracy": 0.9578,
+          "test_accuracy": null,
+          "tau_05_residual": 0.55,
+          "f_max_05_residual_width": 0.8125,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.0021
+        },
+        "10": {
+          "epoch": 10,
+          "analysis_file": "models/d2_w128_s0_ep010.analysis.json",
+          "weights_file": "models/d2_w128_s0_ep010.weights.bin",
+          "val_accuracy": 0.9716,
+          "train_accuracy": 0.9932,
+          "test_accuracy": null,
+          "tau_05_residual": 0.5,
+          "f_max_05_residual_width": 0.60938,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00502
+        },
+        "20": {
+          "epoch": 20,
+          "analysis_file": "models/d2_w128_s0_ep020.analysis.json",
+          "weights_file": "models/d2_w128_s0_ep020.weights.bin",
+          "val_accuracy": 0.9705,
+          "train_accuracy": 0.997,
+          "test_accuracy": 0.9744,
+          "tau_05_residual": 0.45,
+          "f_max_05_residual_width": 0.14844,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00837
+        }
+      }
+    },
+    {
+      "id": "d1_w64_s0",
+      "label": "d1\u00d7w64 (Shallow Compact)",
+      "short_label": "1L \u00d7 64",
+      "description": "1 hidden layer \u00d7 64 ReLU units \u00b7 Shallow width-64 baseline",
+      "depth": 1,
+      "width": 64,
+      "seed": 0,
+      "is_control": false,
+      "epochs": [
+        0,
+        20
+      ],
+      "default_epoch": 20,
+      "epoch_info": {
+        "0": {
+          "epoch": 0,
+          "analysis_file": "models/d1_w64_s0_ep000.analysis.json",
+          "weights_file": "models/d1_w64_s0_ep000.weights.bin",
+          "val_accuracy": 0.1335,
+          "train_accuracy": null,
+          "test_accuracy": null,
+          "tau_05_residual": 0.2,
+          "f_max_05_residual_width": 0.01562,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00024
+        },
+        "20": {
+          "epoch": 20,
+          "analysis_file": "models/d1_w64_s0_ep020.analysis.json",
+          "weights_file": "models/d1_w64_s0_ep020.weights.bin",
+          "val_accuracy": 0.9705,
+          "train_accuracy": 0.9966,
+          "test_accuracy": 0.9744,
+          "tau_05_residual": 0.35,
+          "f_max_05_residual_width": 0.0625,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.01124
+        }
+      }
+    },
+    {
+      "id": "d2_w128_random_s0",
+      "label": "d2\u00d7w128 (Random-Label Control)",
+      "short_label": "2L \u00d7 128 Rand",
+      "description": "Permuted training labels control \u00b7 Tests emergence vs. memorization",
+      "depth": 2,
+      "width": 128,
+      "seed": 0,
+      "is_control": true,
+      "epochs": [
+        0,
+        20
+      ],
+      "default_epoch": 20,
+      "epoch_info": {
+        "0": {
+          "epoch": 0,
+          "analysis_file": "models/d2_w128_random_s0_ep000.analysis.json",
+          "weights_file": "models/d2_w128_random_s0_ep000.weights.bin",
+          "val_accuracy": 0.0923,
+          "train_accuracy": null,
+          "test_accuracy": null,
+          "tau_05_residual": 0.25,
+          "f_max_05_residual_width": 0.00781,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00016
+        },
+        "20": {
+          "epoch": 20,
+          "analysis_file": "models/d2_w128_random_s0_ep020.analysis.json",
+          "weights_file": "models/d2_w128_random_s0_ep020.weights.bin",
+          "val_accuracy": 0.1053,
+          "train_accuracy": 0.1751,
+          "test_accuracy": 0.1099,
+          "tau_05_residual": 0.4,
+          "f_max_05_residual_width": 0.03906,
+          "parity_agreement_200": 200,
+          "parity_max_logit_diff": 0.00159
+        }
+      }
+    }
+  ]
+}
